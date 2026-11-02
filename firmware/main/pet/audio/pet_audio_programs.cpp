@@ -17,8 +17,9 @@ constexpr uint32_t ms(uint32_t value)
 constexpr SoundEnvelope kShortEnvelope{ms(2), ms(8)};
 constexpr SoundEnvelope kSoftEnvelope{ms(8), ms(35)};
 
+// A gentle, short acknowledgement after the output path has been verified.
 constexpr SoundSegment kTapSegments[] = {
-    {SoundSource::Sine, ms(45), 18000, hz(1200), hz(1800), kShortEnvelope},
+    {SoundSource::Sine, ms(140), 8000, hz(700), hz(950), kShortEnvelope},
 };
 constexpr SoundProgram kTap{kTapSegments, 1};
 
