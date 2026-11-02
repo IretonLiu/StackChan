@@ -3,6 +3,7 @@
  */
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 /**
@@ -45,6 +46,11 @@ public:
     // Temporary face-state brightness changes never persist user settings.
     static void setDisplayBrightness(uint8_t brightness);
     static uint8_t displayBrightness();
+
+    // Audio output is owned by pet services such as the procedural sound
+    // player; pet policy never accesses the inherited Board singleton.
+    static void setAudioOutputEnabled(bool enabled);
+    static bool writeAudioSamples(const int16_t* samples, size_t sample_count);
 
     class DisplayLock {
     public:

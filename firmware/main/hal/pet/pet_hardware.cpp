@@ -4,6 +4,8 @@
 #include "pet_hardware.h"
 #include "pet_hardware_policy.h"
 
+#include <audio/audio_codec.h>
+#include <board.h>
 #include <hal/hal.h>
 #include <stackchan/stackchan.h>
 
@@ -121,6 +123,16 @@ void PetHardware::setDisplayBrightness(uint8_t brightness)
 uint8_t PetHardware::displayBrightness()
 {
     return GetHAL().getBackLightBrightness();
+}
+
+void PetHardware::setAudioOutputEnabled(bool enabled)
+{
+    Board::GetInstance().GetAudioCodec()->EnableOutput(enabled);
+}
+
+bool PetHardware::writeAudioSamples(const int16_t* samples, size_t sample_count)
+{
+    return Board::GetInstance().GetAudioCodec()->OutputData(samples, sample_count);
 }
 
 PetHardware::DisplayLock::DisplayLock()

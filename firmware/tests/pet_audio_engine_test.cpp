@@ -1,4 +1,5 @@
 #include <pet/audio/pet_audio_engine.h>
+#include <pet/audio/pet_audio_programs.h>
 
 #include <array>
 #include <cassert>
@@ -79,6 +80,13 @@ void rendersEnvelopeAndTempo()
     assert(!engine.playing());
 }
 
+void validatesBuiltInPrograms()
+{
+    for (uint8_t id = static_cast<uint8_t>(PetSoundId::Tap); id <= static_cast<uint8_t>(PetSoundId::Wake); ++id) {
+        assert(PetAudioEngine::validate(builtInSound(static_cast<PetSoundId>(id)), {}));
+    }
+}
+
 void rendersOscillatorPolarity()
 {
     constexpr SoundSegment segment{SoundSource::Sine, 4, kUnityQ15, hzQ16(6000)};
@@ -100,5 +108,6 @@ int main()
     rendersSequentialClipSegments();
     interpolatesAndPitchesClips();
     rendersEnvelopeAndTempo();
+    validatesBuiltInPrograms();
     rendersOscillatorPolarity();
 }

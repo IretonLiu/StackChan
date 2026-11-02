@@ -32,6 +32,7 @@ add_test(NAME motion_math_test COMMAND $<TARGET_FILE:motion_math_test>)
 add_executable(pet_audio_engine_test
     pet_audio_engine_test.cpp
     ../main/pet/audio/pet_audio_engine.cpp
+    ../main/pet/audio/pet_audio_programs.cpp
 )
 
 target_include_directories(pet_audio_engine_test PRIVATE

@@ -6,6 +6,8 @@
 #include <hal/pet/pet_hardware.h>
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
+#include <pet/audio/pet_audio_player.h>
+#include <pet/audio/pet_audio_programs.h>
 #include <pet/preset/face_preset_registry.h>
 #include <pet/preset/face_preset_renderer.h>
 #include <pet_generated/face_presets.generated.h>
@@ -26,6 +28,29 @@ void accumulateMicros(uint32_t elapsed_us, uint32_t& total_us, uint32_t& maximum
 {
     total_us += elapsed_us;
     if (elapsed_us > maximum_us) maximum_us = elapsed_us;
+}
+
+const pet::audio::SoundProgram* soundFor(pet::behaviour::PetFaceAnimationCommand command)
+{
+    using Command = pet::behaviour::PetFaceAnimationCommand;
+    using Sound = pet::audio::PetSoundId;
+    switch (command) {
+        case Command::ScreenTap:
+            return &pet::audio::builtInSound(Sound::Tap);
+        case Command::HeadStroke:
+            return &pet::audio::builtInSound(Sound::Pet);
+        case Command::Shake:
+            return &pet::audio::builtInSound(Sound::Alert);
+        case Command::SleepTimeout:
+            return &pet::audio::builtInSound(Sound::Sleep);
+        case Command::Wake:
+            return &pet::audio::builtInSound(Sound::Wake);
+        case Command::None:
+        case Command::HappyComplete:
+        case Command::WakeComplete:
+            return nullptr;
+    }
+    return nullptr;
 }
 
 pet::preset::FaceAnimationEvent animationEvent(pet::behaviour::PetFaceAnimationCommand command)
@@ -291,6 +316,11 @@ void AppPetBase::applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutp
         return;
     }
     _pose_dirty = true;
+    if (const pet::audio::SoundProgram* sound = soundFor(output.animation); sound != nullptr &&
+        !pet::audio::PetAudioPlayer::play(*sound)) {
+        mclog::tagError(kTag, "pet sound player rejected behaviour command {}",
+                        static_cast<unsigned>(output.animation));
+    }
 }
 
 void AppPetBase::onClose()
@@ -300,6 +330,7 @@ void AppPetBase::onClose()
     // Sleep dimming is a temporary behaviour override, never a user setting.
     // Restore it before removing the UI that owns the face behaviour.
     applyBehaviourOutput(_behaviour.shutdown());
+    pet::audio::PetAudioPlayer::stop();
 
     PetHardware::DisplayLock lock;
     _face_presenter.reset();
