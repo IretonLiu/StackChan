@@ -24,8 +24,12 @@ set(STACK_CHAN_INCLUDE_DIRS
 # Keep Pet hardware policy sources explicit: ESP-IDF evaluates component
 # requirements in CMake script mode, where CONFIGURE_DEPENDS is unavailable.
 list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "hal/pet/.*\\.cpp$")
+# Explicitly list the engine as well as globbing it. This makes adding it
+# trigger an ESP-IDF reconfigure in existing build directories.
+list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "pet/audio/pet_audio_engine\\.cpp$")
 list(APPEND STACK_CHAN_SOURCES
     main.cpp
+    "${CMAKE_CURRENT_SOURCE_DIR}/pet/audio/pet_audio_engine.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/hal/pet/pet_hardware.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/hal/pet/pet_hardware_policy.cpp"
 )

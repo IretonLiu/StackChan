@@ -29,6 +29,19 @@ target_compile_features(motion_math_test PRIVATE cxx_std_17)
 
 add_test(NAME motion_math_test COMMAND $<TARGET_FILE:motion_math_test>)
 
+add_executable(pet_audio_engine_test
+    pet_audio_engine_test.cpp
+    ../main/pet/audio/pet_audio_engine.cpp
+)
+
+target_include_directories(pet_audio_engine_test PRIVATE
+    ../main
+)
+
+target_compile_features(pet_audio_engine_test PRIVATE cxx_std_17)
+
+add_test(NAME pet_audio_engine_test COMMAND $<TARGET_FILE:pet_audio_engine_test>)
+
 add_executable(pet_hardware_policy_test
     pet_hardware_policy_test.cpp
     ../main/hal/pet/pet_hardware_policy.cpp
