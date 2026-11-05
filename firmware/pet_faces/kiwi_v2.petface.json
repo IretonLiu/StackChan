@@ -267,13 +267,13 @@
         },
         {
           "node": "left-eyelid-mask",
-          "channel": "transform.scale_y",
-          "value": 1.0
+          "channel": "transform.translation_y",
+          "value": 0
         },
         {
           "node": "right-eyelid-mask",
-          "channel": "transform.scale_y",
-          "value": 1.0
+          "channel": "transform.translation_y",
+          "value": 0
         }
       ]
     },
@@ -562,13 +562,13 @@
         },
         {
           "node": "left-eyelid-mask",
-          "channel": "transform.scale_y",
-          "value": 1.0
+          "channel": "transform.translation_y",
+          "value": 0
         },
         {
           "node": "right-eyelid-mask",
-          "channel": "transform.scale_y",
-          "value": 1.0
+          "channel": "transform.translation_y",
+          "value": 0
         }
       ]
     },
@@ -872,13 +872,13 @@
         },
         {
           "node": "left-eyelid-mask",
-          "channel": "transform.scale_y",
-          "value": 1.0
+          "channel": "transform.translation_y",
+          "value": 0
         },
         {
           "node": "right-eyelid-mask",
-          "channel": "transform.scale_y",
-          "value": 1.0
+          "channel": "transform.translation_y",
+          "value": 0
         }
       ]
     },
@@ -1192,13 +1192,13 @@
         },
         {
           "node": "left-eyelid-mask",
-          "channel": "transform.scale_y",
-          "value": 1.0
+          "channel": "transform.translation_y",
+          "value": 0
         },
         {
           "node": "right-eyelid-mask",
-          "channel": "transform.scale_y",
-          "value": 1.0
+          "channel": "transform.translation_y",
+          "value": 0
         }
       ]
     },
@@ -1522,13 +1522,13 @@
         },
         {
           "node": "left-eyelid-mask",
-          "channel": "transform.scale_y",
-          "value": 3.1
+          "channel": "transform.translation_y",
+          "value": 55
         },
         {
           "node": "right-eyelid-mask",
-          "channel": "transform.scale_y",
-          "value": 3.1
+          "channel": "transform.translation_y",
+          "value": 55
         }
       ]
     },
@@ -1837,13 +1837,13 @@
         },
         {
           "node": "left-eyelid-mask",
-          "channel": "transform.scale_y",
-          "value": 1.0
+          "channel": "transform.translation_y",
+          "value": 0
         },
         {
           "node": "right-eyelid-mask",
-          "channel": "transform.scale_y",
-          "value": 1.0
+          "channel": "transform.translation_y",
+          "value": 0
         }
       ]
     }
@@ -2220,7 +2220,7 @@
             "tracks": [
               {
                 "node": "left-eyelid-mask",
-                "channel": "transform.scale_y",
+                "channel": "transform.translation_y",
                 "priority": 0,
                 "response": {
                   "frequency_hz": 14,
@@ -2233,42 +2233,42 @@
                   "keyframes": [
                     {
                       "time_seconds": 0,
-                      "value": 1
+                      "value": 0
                     },
                     {
                       "time_seconds": 4.1,
-                      "value": 1
+                      "value": 0
                     },
                     {
                       "time_seconds": 4.3,
-                      "value": 2.25
+                      "value": 32
                     },
                     {
                       "time_seconds": 4.52,
-                      "value": 5.4
+                      "value": 95
                     },
                     {
                       "time_seconds": 4.66,
-                      "value": 5.4
+                      "value": 95
                     },
                     {
                       "time_seconds": 4.9,
-                      "value": 2.25
+                      "value": 32
                     },
                     {
                       "time_seconds": 5.12,
-                      "value": 1
+                      "value": 0
                     },
                     {
                       "time_seconds": 10,
-                      "value": 1
+                      "value": 0
                     }
                   ]
                 }
               },
               {
                 "node": "right-eyelid-mask",
-                "channel": "transform.scale_y",
+                "channel": "transform.translation_y",
                 "priority": 0,
                 "response": {
                   "frequency_hz": 14,
@@ -2281,35 +2281,35 @@
                   "keyframes": [
                     {
                       "time_seconds": 0,
-                      "value": 1
+                      "value": 0
                     },
                     {
                       "time_seconds": 4.1,
-                      "value": 1
+                      "value": 0
                     },
                     {
                       "time_seconds": 4.3,
-                      "value": 2.25
+                      "value": 32
                     },
                     {
                       "time_seconds": 4.52,
-                      "value": 5.4
+                      "value": 95
                     },
                     {
                       "time_seconds": 4.66,
-                      "value": 5.4
+                      "value": 95
                     },
                     {
                       "time_seconds": 4.9,
-                      "value": 2.25
+                      "value": 32
                     },
                     {
                       "time_seconds": 5.12,
-                      "value": 1
+                      "value": 0
                     },
                     {
                       "time_seconds": 10,
-                      "value": 1
+                      "value": 0
                     }
                   ]
                 }
@@ -3747,7 +3747,7 @@
       "transform": {
         "translation": [
           120,
-          88
+          0
         ],
         "rotation_degrees": 0,
         "scale": [
@@ -3756,67 +3756,68 @@
         ],
         "pivot": [
           120,
-          88
+          0
         ]
       },
       "rounded_polygon": {
         "corners": [
           {
             "position": [
-              86,
-              88
+              82,
+              -150
             ],
-            "roundness": 0.18,
+            "roundness": 0,
             "cap_tension": 0.55
           },
           {
             "position": [
-              154,
-              88
+              158,
+              -150
             ],
-            "roundness": 0.18,
+            "roundness": 0,
             "cap_tension": 0.55
           },
           {
             "position": [
-              154,
-              105
+              158,
+              92
             ],
-            "roundness": 0.3,
+            "roundness": 0,
             "cap_tension": 0.55
           },
           {
             "position": [
-              86,
-              105
+              82,
+              92
             ],
-            "roundness": 0.3,
+            "roundness": 0,
             "cap_tension": 0.55
           }
         ],
         "edges": [
           {
-            "bulge": 0.0,
+            "bulge": 0,
             "start": 0.28,
             "end": 0.28
           },
           {
-            "bulge": 0.0,
+            "bulge": 0,
             "start": 0.28,
             "end": 0.28
           },
           {
-            "bulge": 0.35,
-            "start": 0.34,
-            "end": 0.34
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
           },
           {
-            "bulge": 0.0,
+            "bulge": 0,
             "start": 0.28,
             "end": 0.28
           }
         ]
-      }
+      },
+      "occluder": true
     },
     {
       "id": "right-eyelid-mask",
@@ -3836,7 +3837,7 @@
       "transform": {
         "translation": [
           200,
-          88
+          0
         ],
         "rotation_degrees": 0,
         "scale": [
@@ -3845,67 +3846,68 @@
         ],
         "pivot": [
           200,
-          88
+          0
         ]
       },
       "rounded_polygon": {
         "corners": [
           {
             "position": [
-              166,
-              88
+              162,
+              -150
             ],
-            "roundness": 0.18,
+            "roundness": 0,
             "cap_tension": 0.55
           },
           {
             "position": [
-              234,
-              88
+              238,
+              -150
             ],
-            "roundness": 0.18,
+            "roundness": 0,
             "cap_tension": 0.55
           },
           {
             "position": [
-              234,
-              105
+              238,
+              92
             ],
-            "roundness": 0.3,
+            "roundness": 0,
             "cap_tension": 0.55
           },
           {
             "position": [
-              166,
-              105
+              162,
+              92
             ],
-            "roundness": 0.3,
+            "roundness": 0,
             "cap_tension": 0.55
           }
         ],
         "edges": [
           {
-            "bulge": 0.0,
+            "bulge": 0,
             "start": 0.28,
             "end": 0.28
           },
           {
-            "bulge": 0.0,
+            "bulge": 0,
             "start": 0.28,
             "end": 0.28
           },
           {
-            "bulge": 0.35,
-            "start": 0.34,
-            "end": 0.34
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
           },
           {
-            "bulge": 0.0,
+            "bulge": 0,
             "start": 0.28,
             "end": 0.28
           }
         ]
-      }
+      },
+      "occluder": true
     },
     {
       "id": "left-blush",
