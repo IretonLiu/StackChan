@@ -1,0 +1,3987 @@
+{
+  "version": 2,
+  "id": "kiwi-v2-eyelids",
+  "poses": [
+    {
+      "id": "idle",
+      "targets": [
+        {
+          "node": "face-root",
+          "channel": "transform.translation_x",
+          "value": 160
+        },
+        {
+          "node": "face-root",
+          "channel": "transform.translation_y",
+          "value": 120
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.translation_x",
+          "value": 129.8481
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.translation_y",
+          "value": 141.9701
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.rotation_degrees",
+          "value": -19
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.translation_x",
+          "value": 188.0089
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.translation_y",
+          "value": 145.2817
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.rotation_degrees",
+          "value": 48.5
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.translation_x",
+          "value": 117.3
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.translation_y",
+          "value": 149.6
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.scale_x",
+          "value": 1.22
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.scale_y",
+          "value": 1.18
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.translation_x",
+          "value": 202.7
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.translation_y",
+          "value": 149.6
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.scale_x",
+          "value": 1.22
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.scale_y",
+          "value": 1.18
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-upper-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-lower-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-upper-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-lower-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-blush",
+          "channel": "style.opacity",
+          "value": 0
+        },
+        {
+          "node": "right-blush",
+          "channel": "style.opacity",
+          "value": 0
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.translation_x",
+          "value": 127.8
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.translation_x",
+          "value": 192.2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 90,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.42,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 179.5,
+          "element": 2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.52,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 90,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.42,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 179.5,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.52,
+          "element": 2
+        },
+        {
+          "node": "left-pupil",
+          "channel": "style.opacity",
+          "value": 1
+        },
+        {
+          "node": "right-pupil",
+          "channel": "style.opacity",
+          "value": 1
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 1,
+          "value": 0.35
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 3,
+          "value": 0.35
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 1,
+          "value": 0.35
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 3,
+          "value": 0.35
+        },
+        {
+          "node": "left-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 0,
+          "value": 122
+        },
+        {
+          "node": "left-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 2,
+          "value": 164
+        },
+        {
+          "node": "right-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 0,
+          "value": 122
+        },
+        {
+          "node": "right-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 2,
+          "value": 164
+        },
+        {
+          "node": "left-eyelid-mask",
+          "channel": "transform.scale_y",
+          "value": 1.0
+        },
+        {
+          "node": "right-eyelid-mask",
+          "channel": "transform.scale_y",
+          "value": 1.0
+        }
+      ]
+    },
+    {
+      "id": "alert",
+      "targets": [
+        {
+          "node": "face-root",
+          "channel": "transform.translation_x",
+          "value": 160
+        },
+        {
+          "node": "face-root",
+          "channel": "transform.translation_y",
+          "value": 120
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.translation_x",
+          "value": 129.8481
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.translation_y",
+          "value": 141.9701
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.rotation_degrees",
+          "value": -24,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.translation_x",
+          "value": 188.0089
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.translation_y",
+          "value": 145.2817
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.rotation_degrees",
+          "value": 41.5,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.translation_x",
+          "value": 117.3
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.translation_y",
+          "value": 149.6
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.scale_x",
+          "value": 1.22
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.scale_y",
+          "value": 1.32,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.translation_x",
+          "value": 202.7
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.translation_y",
+          "value": 149.6
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.scale_x",
+          "value": 1.22
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.scale_y",
+          "value": 1.32,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-upper-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-lower-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-upper-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-lower-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-blush",
+          "channel": "style.opacity",
+          "value": 0
+        },
+        {
+          "node": "right-blush",
+          "channel": "style.opacity",
+          "value": 0
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.translation_x",
+          "value": 127.8
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.translation_x",
+          "value": 192.2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 90,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.42,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 179.5,
+          "element": 2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.52,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 90,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.42,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 179.5,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.52,
+          "element": 2
+        },
+        {
+          "node": "left-pupil",
+          "channel": "style.opacity",
+          "value": 1
+        },
+        {
+          "node": "right-pupil",
+          "channel": "style.opacity",
+          "value": 1
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 1,
+          "value": 0.35
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 3,
+          "value": 0.35
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 1,
+          "value": 0.35
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 3,
+          "value": 0.35
+        },
+        {
+          "node": "left-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 0,
+          "value": 122
+        },
+        {
+          "node": "left-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 2,
+          "value": 164
+        },
+        {
+          "node": "right-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 0,
+          "value": 122
+        },
+        {
+          "node": "right-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 2,
+          "value": 164
+        },
+        {
+          "node": "left-eyelid-mask",
+          "channel": "transform.scale_y",
+          "value": 1.0
+        },
+        {
+          "node": "right-eyelid-mask",
+          "channel": "transform.scale_y",
+          "value": 1.0
+        }
+      ]
+    },
+    {
+      "id": "startled",
+      "targets": [
+        {
+          "node": "face-root",
+          "channel": "transform.translation_x",
+          "value": 160
+        },
+        {
+          "node": "face-root",
+          "channel": "transform.translation_y",
+          "value": 116,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.translation_x",
+          "value": 129.8481
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.translation_y",
+          "value": 141.9701
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.rotation_degrees",
+          "value": -31,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.translation_x",
+          "value": 188.0089
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.translation_y",
+          "value": 145.2817
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.rotation_degrees",
+          "value": 58.5,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.translation_x",
+          "value": 117.3
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.translation_y",
+          "value": 149.6
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.scale_x",
+          "value": 1.3,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.scale_y",
+          "value": 1.34,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.translation_x",
+          "value": 202.7
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.translation_y",
+          "value": 149.6
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.scale_x",
+          "value": 1.3,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.scale_y",
+          "value": 1.34,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-upper-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-lower-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-upper-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-lower-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-blush",
+          "channel": "style.opacity",
+          "value": 0
+        },
+        {
+          "node": "right-blush",
+          "channel": "style.opacity",
+          "value": 0
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.translation_x",
+          "value": 127.8
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.translation_x",
+          "value": 192.2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 90,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.42,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 179.5,
+          "element": 2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.52,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 90,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.42,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 179.5,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.52,
+          "element": 2
+        },
+        {
+          "node": "left-pupil",
+          "channel": "style.opacity",
+          "value": 1
+        },
+        {
+          "node": "right-pupil",
+          "channel": "style.opacity",
+          "value": 1
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 1,
+          "value": 0.35
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 3,
+          "value": 0.35
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 1,
+          "value": 0.35
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 3,
+          "value": 0.35
+        },
+        {
+          "node": "left-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 0,
+          "value": 122
+        },
+        {
+          "node": "left-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 2,
+          "value": 164
+        },
+        {
+          "node": "right-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 0,
+          "value": 122
+        },
+        {
+          "node": "right-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 2,
+          "value": 164
+        },
+        {
+          "node": "left-eyelid-mask",
+          "channel": "transform.scale_y",
+          "value": 1.0
+        },
+        {
+          "node": "right-eyelid-mask",
+          "channel": "transform.scale_y",
+          "value": 1.0
+        }
+      ]
+    },
+    {
+      "id": "happy",
+      "targets": [
+        {
+          "node": "face-root",
+          "channel": "transform.translation_x",
+          "value": 160
+        },
+        {
+          "node": "face-root",
+          "channel": "transform.translation_y",
+          "value": 117,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.translation_x",
+          "value": 129.8481
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.translation_y",
+          "value": 141.9701
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.rotation_degrees",
+          "value": -28,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.translation_x",
+          "value": 188.0089
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.translation_y",
+          "value": 145.2817
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.rotation_degrees",
+          "value": 56.5,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.translation_x",
+          "value": 117.3
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.translation_y",
+          "value": 149.6
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.scale_x",
+          "value": 1.22
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.scale_y",
+          "value": 0.62,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.rotation_degrees",
+          "value": 10,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.translation_x",
+          "value": 202.7
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.translation_y",
+          "value": 149.6
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.scale_x",
+          "value": 1.22
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.scale_y",
+          "value": 0.62,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.rotation_degrees",
+          "value": -10,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-upper-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-lower-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-upper-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-lower-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-blush",
+          "channel": "style.opacity",
+          "value": 0.72,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-blush",
+          "channel": "style.opacity",
+          "value": 0.72,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.translation_x",
+          "value": 127.8
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.translation_x",
+          "value": 192.2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 90,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.42,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 179.5,
+          "element": 2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.52,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 90,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.42,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 179.5,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.52,
+          "element": 2
+        },
+        {
+          "node": "left-pupil",
+          "channel": "style.opacity",
+          "value": 1
+        },
+        {
+          "node": "right-pupil",
+          "channel": "style.opacity",
+          "value": 1
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 1,
+          "value": 0.35
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 3,
+          "value": 0.35
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 1,
+          "value": 0.35
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 3,
+          "value": 0.35
+        },
+        {
+          "node": "left-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 0,
+          "value": 122
+        },
+        {
+          "node": "left-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 2,
+          "value": 164
+        },
+        {
+          "node": "right-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 0,
+          "value": 122
+        },
+        {
+          "node": "right-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 2,
+          "value": 164
+        },
+        {
+          "node": "left-eyelid-mask",
+          "channel": "transform.scale_y",
+          "value": 1.0
+        },
+        {
+          "node": "right-eyelid-mask",
+          "channel": "transform.scale_y",
+          "value": 1.0
+        }
+      ]
+    },
+    {
+      "id": "sleepy",
+      "targets": [
+        {
+          "node": "face-root",
+          "channel": "transform.translation_x",
+          "value": 160
+        },
+        {
+          "node": "face-root",
+          "channel": "transform.translation_y",
+          "value": 128,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.translation_x",
+          "value": 129.8481
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.translation_y",
+          "value": 146.9701,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.rotation_degrees",
+          "value": -34,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.translation_x",
+          "value": 188.0089
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.translation_y",
+          "value": 150.2817,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.rotation_degrees",
+          "value": 61.5,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.translation_x",
+          "value": 117.3
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.translation_y",
+          "value": 152.6,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.scale_x",
+          "value": 1.38,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.scale_y",
+          "value": 0.34,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.translation_x",
+          "value": 202.7
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.translation_y",
+          "value": 152.6,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.scale_x",
+          "value": 1.38,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.scale_y",
+          "value": 0.34,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-upper-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-lower-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-upper-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-lower-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-blush",
+          "channel": "style.opacity",
+          "value": 0
+        },
+        {
+          "node": "right-blush",
+          "channel": "style.opacity",
+          "value": 0
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.translation_x",
+          "value": 127.8
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.translation_x",
+          "value": 192.2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 90,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.42,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 179.5,
+          "element": 2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.52,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 90,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.42,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 179.5,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.52,
+          "element": 2
+        },
+        {
+          "node": "left-pupil",
+          "channel": "style.opacity",
+          "value": 1
+        },
+        {
+          "node": "right-pupil",
+          "channel": "style.opacity",
+          "value": 1
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 1,
+          "value": 0.35
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 3,
+          "value": 0.35
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 1,
+          "value": 0.35
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 3,
+          "value": 0.35
+        },
+        {
+          "node": "left-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 0,
+          "value": 122
+        },
+        {
+          "node": "left-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 2,
+          "value": 164
+        },
+        {
+          "node": "right-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 0,
+          "value": 122
+        },
+        {
+          "node": "right-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 2,
+          "value": 164
+        },
+        {
+          "node": "left-eyelid-mask",
+          "channel": "transform.scale_y",
+          "value": 3.1
+        },
+        {
+          "node": "right-eyelid-mask",
+          "channel": "transform.scale_y",
+          "value": 3.1
+        }
+      ]
+    },
+    {
+      "id": "waking",
+      "targets": [
+        {
+          "node": "face-root",
+          "channel": "transform.translation_x",
+          "value": 160,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "face-root",
+          "channel": "transform.translation_y",
+          "value": 120,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.translation_x",
+          "value": 129.8481
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.translation_y",
+          "value": 141.9701
+        },
+        {
+          "node": "left-ear",
+          "channel": "transform.rotation_degrees",
+          "value": -25,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.translation_x",
+          "value": 188.0089
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.translation_y",
+          "value": 145.2817
+        },
+        {
+          "node": "right-ear",
+          "channel": "transform.rotation_degrees",
+          "value": 54.5,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.translation_x",
+          "value": 117.3,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.translation_y",
+          "value": 149.6
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.scale_x",
+          "value": 1.22
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.scale_y",
+          "value": 1.36,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eye",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.translation_x",
+          "value": 202.7,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.translation_y",
+          "value": 149.6
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.scale_x",
+          "value": 1.22
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.scale_y",
+          "value": 1.36,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-eye",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-upper-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-lower-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-upper-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "right-lower-whisker",
+          "channel": "transform.rotation_degrees",
+          "value": 0
+        },
+        {
+          "node": "left-blush",
+          "channel": "style.opacity",
+          "value": 0
+        },
+        {
+          "node": "right-blush",
+          "channel": "style.opacity",
+          "value": 0
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.translation_x",
+          "value": 127.8
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.translation_x",
+          "value": 192.2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 90,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.42,
+          "element": 0
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 179.5,
+          "element": 2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 2
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.52,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 90,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.42,
+          "element": 0
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_y",
+          "value": 179.5,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "value": 0.35,
+          "element": 2
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_cap_tension",
+          "value": 0.52,
+          "element": 2
+        },
+        {
+          "node": "left-pupil",
+          "channel": "style.opacity",
+          "value": 1
+        },
+        {
+          "node": "right-pupil",
+          "channel": "style.opacity",
+          "value": 1
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 1,
+          "value": 0.35
+        },
+        {
+          "node": "left-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 3,
+          "value": 0.35
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 1,
+          "value": 0.35
+        },
+        {
+          "node": "right-eye",
+          "channel": "rounded_polygon.corner_roundness",
+          "element": 3,
+          "value": 0.35
+        },
+        {
+          "node": "left-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 0,
+          "value": 122
+        },
+        {
+          "node": "left-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 2,
+          "value": 164
+        },
+        {
+          "node": "right-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 0,
+          "value": 122
+        },
+        {
+          "node": "right-pupil",
+          "channel": "rounded_polygon.corner_y",
+          "element": 2,
+          "value": 164
+        },
+        {
+          "node": "left-eyelid-mask",
+          "channel": "transform.scale_y",
+          "value": 1.0
+        },
+        {
+          "node": "right-eyelid-mask",
+          "channel": "transform.scale_y",
+          "value": 1.0
+        }
+      ]
+    }
+  ],
+  "animations": {
+    "default_goal": "idle",
+    "goals": [
+      {
+        "id": "idle",
+        "pose": "idle",
+        "events": [
+          "happy-complete"
+        ],
+        "priority": 0,
+        "duration_ms": 0,
+        "programs": [
+          {
+            "id": "pupil-gaze",
+            "duration_seconds": 10,
+            "loop": true,
+            "priority": 10,
+            "tracks": [
+              {
+                "node": "left-pupil",
+                "channel": "transform.translation_x",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 12,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 127.8
+                    },
+                    {
+                      "time_seconds": 2.9,
+                      "value": 129.8
+                    },
+                    {
+                      "time_seconds": 4.1,
+                      "value": 129.8
+                    },
+                    {
+                      "time_seconds": 4.7,
+                      "value": 127.8
+                    },
+                    {
+                      "time_seconds": 6.8,
+                      "value": 127.8
+                    },
+                    {
+                      "time_seconds": 7.3,
+                      "value": 126.39999999999999
+                    },
+                    {
+                      "time_seconds": 8.5,
+                      "value": 126.39999999999999
+                    },
+                    {
+                      "time_seconds": 10,
+                      "value": 127.8
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-pupil",
+                "channel": "transform.translation_x",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 12,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 192.2
+                    },
+                    {
+                      "time_seconds": 2.9,
+                      "value": 190.2
+                    },
+                    {
+                      "time_seconds": 4.1,
+                      "value": 190.2
+                    },
+                    {
+                      "time_seconds": 4.7,
+                      "value": 192.2
+                    },
+                    {
+                      "time_seconds": 6.8,
+                      "value": 192.2
+                    },
+                    {
+                      "time_seconds": 7.3,
+                      "value": 193.6
+                    },
+                    {
+                      "time_seconds": 8.5,
+                      "value": 193.6
+                    },
+                    {
+                      "time_seconds": 10,
+                      "value": 192.2
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "ear-whisker-settle",
+            "duration_seconds": 10,
+            "loop": true,
+            "priority": 10,
+            "tracks": [
+              {
+                "node": "left-ear",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 8,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": -19
+                    },
+                    {
+                      "time_seconds": 6.9,
+                      "value": -19
+                    },
+                    {
+                      "time_seconds": 7.25,
+                      "value": -20.4
+                    },
+                    {
+                      "time_seconds": 7.7,
+                      "value": -18.5
+                    },
+                    {
+                      "time_seconds": 8.2,
+                      "value": -19
+                    },
+                    {
+                      "time_seconds": 10,
+                      "value": -19
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-ear",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 8,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 48.5
+                    },
+                    {
+                      "time_seconds": 6.9,
+                      "value": 48.5
+                    },
+                    {
+                      "time_seconds": 7.25,
+                      "value": 49.6
+                    },
+                    {
+                      "time_seconds": 7.7,
+                      "value": 48.1
+                    },
+                    {
+                      "time_seconds": 8.2,
+                      "value": 48.5
+                    },
+                    {
+                      "time_seconds": 10,
+                      "value": 48.5
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-upper-whisker",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 8,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 6.9,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 7.25,
+                      "value": 0.9
+                    },
+                    {
+                      "time_seconds": 7.7,
+                      "value": -0.3
+                    },
+                    {
+                      "time_seconds": 8.2,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 10,
+                      "value": 0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-lower-whisker",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 8,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 6.9,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 7.25,
+                      "value": -0.6
+                    },
+                    {
+                      "time_seconds": 7.7,
+                      "value": 0.2
+                    },
+                    {
+                      "time_seconds": 8.2,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 10,
+                      "value": 0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-upper-whisker",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 8,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 6.9,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 7.25,
+                      "value": -0.9
+                    },
+                    {
+                      "time_seconds": 7.7,
+                      "value": 0.3
+                    },
+                    {
+                      "time_seconds": 8.2,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 10,
+                      "value": 0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-lower-whisker",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 8,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 6.9,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 7.25,
+                      "value": 0.6
+                    },
+                    {
+                      "time_seconds": 7.7,
+                      "value": -0.2
+                    },
+                    {
+                      "time_seconds": 8.2,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 10,
+                      "value": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "eyelid-blink",
+            "duration_seconds": 10,
+            "loop": true,
+            "priority": 20,
+            "tracks": [
+              {
+                "node": "left-eyelid-mask",
+                "channel": "transform.scale_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 14,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 4.1,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 4.3,
+                      "value": 2.25
+                    },
+                    {
+                      "time_seconds": 4.52,
+                      "value": 5.4
+                    },
+                    {
+                      "time_seconds": 4.66,
+                      "value": 5.4
+                    },
+                    {
+                      "time_seconds": 4.9,
+                      "value": 2.25
+                    },
+                    {
+                      "time_seconds": 5.12,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 10,
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-eyelid-mask",
+                "channel": "transform.scale_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 14,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 4.1,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 4.3,
+                      "value": 2.25
+                    },
+                    {
+                      "time_seconds": 4.52,
+                      "value": 5.4
+                    },
+                    {
+                      "time_seconds": 4.66,
+                      "value": 5.4
+                    },
+                    {
+                      "time_seconds": 4.9,
+                      "value": 2.25
+                    },
+                    {
+                      "time_seconds": 5.12,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 10,
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "alert",
+        "pose": "alert",
+        "events": [
+          "screen-tap",
+          "wake-complete"
+        ],
+        "priority": 10,
+        "duration_ms": 750,
+        "programs": []
+      },
+      {
+        "id": "startled",
+        "pose": "startled",
+        "events": [
+          "shake"
+        ],
+        "priority": 15,
+        "duration_ms": 650,
+        "programs": [
+          {
+            "id": "startle-recoil",
+            "duration_seconds": 0.65,
+            "loop": false,
+            "priority": 30,
+            "tracks": [
+              {
+                "node": "face-root",
+                "channel": "transform.translation_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 12,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 120
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 114
+                    },
+                    {
+                      "time_seconds": 0.28,
+                      "value": 122
+                    },
+                    {
+                      "time_seconds": 0.46,
+                      "value": 118
+                    },
+                    {
+                      "time_seconds": 0.65,
+                      "value": 120
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-eye",
+                "channel": "transform.scale_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 12,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1.18
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 1.38
+                    },
+                    {
+                      "time_seconds": 0.32,
+                      "value": 1.25
+                    },
+                    {
+                      "time_seconds": 0.65,
+                      "value": 1.18
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-eye",
+                "channel": "transform.scale_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 12,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1.18
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 1.38
+                    },
+                    {
+                      "time_seconds": 0.32,
+                      "value": 1.25
+                    },
+                    {
+                      "time_seconds": 0.65,
+                      "value": 1.18
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "happy",
+        "pose": "happy",
+        "events": [
+          "pet-stroke"
+        ],
+        "priority": 20,
+        "duration_ms": 0,
+        "programs": [
+          {
+            "id": "happy-bob",
+            "duration_seconds": 1.2,
+            "loop": true,
+            "priority": 10,
+            "tracks": [
+              {
+                "node": "face-root",
+                "channel": "transform.translation_y",
+                "priority": 0,
+                "source": {
+                  "kind": "sine",
+                  "center": 117,
+                  "amplitude": 1.4,
+                  "period_seconds": 1.2,
+                  "phase_radians": 0
+                }
+              },
+              {
+                "node": "left-ear",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "source": {
+                  "kind": "sine",
+                  "center": -28,
+                  "amplitude": 2.0,
+                  "period_seconds": 1.2,
+                  "phase_radians": 3.141593
+                }
+              },
+              {
+                "node": "right-ear",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "source": {
+                  "kind": "sine",
+                  "center": 56.5,
+                  "amplitude": 1.7,
+                  "period_seconds": 1.2,
+                  "phase_radians": 0
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "sleepy",
+        "pose": "sleepy",
+        "events": [
+          "sleep-timeout"
+        ],
+        "priority": 30,
+        "duration_ms": 0,
+        "programs": [
+          {
+            "id": "sleep-breathing",
+            "duration_seconds": 6.4,
+            "loop": true,
+            "priority": 10,
+            "tracks": [
+              {
+                "node": "face-root",
+                "channel": "transform.translation_y",
+                "priority": 0,
+                "source": {
+                  "kind": "sine",
+                  "center": 128,
+                  "amplitude": 1.2,
+                  "period_seconds": 6.4,
+                  "phase_radians": 0
+                }
+              },
+              {
+                "node": "left-eye",
+                "channel": "transform.translation_y",
+                "priority": 0,
+                "source": {
+                  "kind": "sine",
+                  "center": 152.6,
+                  "amplitude": 1.0,
+                  "period_seconds": 6.4,
+                  "phase_radians": 0
+                }
+              },
+              {
+                "node": "right-eye",
+                "channel": "transform.translation_y",
+                "priority": 0,
+                "source": {
+                  "kind": "sine",
+                  "center": 152.6,
+                  "amplitude": 1.0,
+                  "period_seconds": 6.4,
+                  "phase_radians": 0
+                }
+              },
+              {
+                "node": "left-ear",
+                "channel": "transform.translation_y",
+                "priority": 0,
+                "source": {
+                  "kind": "sine",
+                  "center": 146.9701,
+                  "amplitude": 0.8,
+                  "period_seconds": 6.4,
+                  "phase_radians": 3.141593
+                }
+              },
+              {
+                "node": "right-ear",
+                "channel": "transform.translation_y",
+                "priority": 0,
+                "source": {
+                  "kind": "sine",
+                  "center": 150.2817,
+                  "amplitude": 0.8,
+                  "period_seconds": 6.4,
+                  "phase_radians": 0
+                }
+              },
+              {
+                "node": "left-ear",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "source": {
+                  "kind": "sine",
+                  "center": -34,
+                  "amplitude": 1.2,
+                  "period_seconds": 6.4,
+                  "phase_radians": 3.141593
+                }
+              },
+              {
+                "node": "right-ear",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "source": {
+                  "kind": "sine",
+                  "center": 61.5,
+                  "amplitude": 1.0,
+                  "period_seconds": 6.4,
+                  "phase_radians": 0
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "waking",
+        "pose": "waking",
+        "events": [
+          "wake"
+        ],
+        "priority": 40,
+        "duration_ms": 0,
+        "programs": [
+          {
+            "id": "wake-shake",
+            "duration_seconds": 0.8,
+            "loop": false,
+            "priority": 30,
+            "tracks": [
+              {
+                "node": "face-root",
+                "channel": "transform.translation_x",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 12,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 160
+                    },
+                    {
+                      "time_seconds": 0.08,
+                      "value": 174
+                    },
+                    {
+                      "time_seconds": 0.16,
+                      "value": 146
+                    },
+                    {
+                      "time_seconds": 0.26,
+                      "value": 171
+                    },
+                    {
+                      "time_seconds": 0.36,
+                      "value": 149
+                    },
+                    {
+                      "time_seconds": 0.48,
+                      "value": 167
+                    },
+                    {
+                      "time_seconds": 0.6,
+                      "value": 155
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 160
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-eye",
+                "channel": "transform.translation_x",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 12,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 117.3
+                    },
+                    {
+                      "time_seconds": 0.08,
+                      "value": 121.3
+                    },
+                    {
+                      "time_seconds": 0.16,
+                      "value": 113.3
+                    },
+                    {
+                      "time_seconds": 0.26,
+                      "value": 121.3
+                    },
+                    {
+                      "time_seconds": 0.36,
+                      "value": 113.3
+                    },
+                    {
+                      "time_seconds": 0.48,
+                      "value": 121.3
+                    },
+                    {
+                      "time_seconds": 0.6,
+                      "value": 113.3
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 117.3
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-eye",
+                "channel": "transform.translation_x",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 12,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 202.7
+                    },
+                    {
+                      "time_seconds": 0.08,
+                      "value": 206.7
+                    },
+                    {
+                      "time_seconds": 0.16,
+                      "value": 198.7
+                    },
+                    {
+                      "time_seconds": 0.26,
+                      "value": 206.7
+                    },
+                    {
+                      "time_seconds": 0.36,
+                      "value": 198.7
+                    },
+                    {
+                      "time_seconds": 0.48,
+                      "value": 206.7
+                    },
+                    {
+                      "time_seconds": 0.6,
+                      "value": 198.7
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 202.7
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "background": [
+    248,
+    245,
+    237
+  ],
+  "nodes": [
+    {
+      "id": "face-root",
+      "kind": "rounded_polygon",
+      "style": {
+        "color": [
+          7,
+          16,
+          24
+        ],
+        "opacity": 1,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          160,
+          120
+        ],
+        "rotation_degrees": 0,
+        "scale": [
+          1,
+          1
+        ],
+        "pivot": [
+          160,
+          120
+        ]
+      },
+      "rounded_polygon": {
+        "corners": [
+          {
+            "position": [
+              76,
+              93
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              244,
+              93
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              244,
+              190
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              76,
+              190
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          }
+        ],
+        "edges": [
+          {
+            "bulge": 0.12,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0.08,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0.12,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0.08,
+            "start": 0.28,
+            "end": 0.28
+          }
+        ]
+      }
+    },
+    {
+      "id": "left-ear",
+      "kind": "rounded_polygon",
+      "parent": "face-root",
+      "style": {
+        "color": [
+          7,
+          16,
+          24
+        ],
+        "opacity": 1,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          129.8481,
+          141.9701
+        ],
+        "rotation_degrees": -19,
+        "scale": [
+          1.18,
+          1.18
+        ],
+        "pivot": [
+          87,
+          112
+        ]
+      },
+      "rounded_polygon": {
+        "corners": [
+          {
+            "position": [
+              52,
+              82
+            ],
+            "roundness": 0.15,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              80,
+              18
+            ],
+            "roundness": 0.16,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              122,
+              82
+            ],
+            "roundness": 0.15,
+            "cap_tension": 0.55
+          }
+        ],
+        "edges": [
+          {
+            "bulge": 0.1,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0.1,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          }
+        ]
+      }
+    },
+    {
+      "id": "right-ear",
+      "kind": "rounded_polygon",
+      "parent": "face-root",
+      "style": {
+        "color": [
+          7,
+          16,
+          24
+        ],
+        "opacity": 1,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          188.0089,
+          145.2817
+        ],
+        "rotation_degrees": 48.5,
+        "scale": [
+          1.18,
+          1.18
+        ],
+        "pivot": [
+          233,
+          112
+        ]
+      },
+      "rounded_polygon": {
+        "corners": [
+          {
+            "position": [
+              198,
+              82
+            ],
+            "roundness": 0.15,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              240,
+              18
+            ],
+            "roundness": 0.16,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              268,
+              82
+            ],
+            "roundness": 0.15,
+            "cap_tension": 0.55
+          }
+        ],
+        "edges": [
+          {
+            "bulge": 0.1,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0.1,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          }
+        ]
+      }
+    },
+    {
+      "id": "left-upper-whisker",
+      "kind": "rounded_polygon",
+      "parent": "face-root",
+      "style": {
+        "color": [
+          7,
+          16,
+          24
+        ],
+        "opacity": 1,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          57.21429,
+          140.3896
+        ],
+        "rotation_degrees": 0,
+        "scale": [
+          1,
+          1
+        ],
+        "pivot": [
+          61.5,
+          140
+        ]
+      },
+      "rounded_polygon": {
+        "corners": [
+          {
+            "position": [
+              45,
+              134
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              79,
+              141
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              78,
+              146
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              44,
+              139
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          }
+        ],
+        "edges": [
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          }
+        ]
+      }
+    },
+    {
+      "id": "left-lower-whisker",
+      "kind": "rounded_polygon",
+      "parent": "face-root",
+      "style": {
+        "color": [
+          7,
+          16,
+          24
+        ],
+        "opacity": 1,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          61,
+          153.5
+        ],
+        "rotation_degrees": 0,
+        "scale": [
+          0.8,
+          1
+        ],
+        "pivot": [
+          61,
+          153.5
+        ]
+      },
+      "rounded_polygon": {
+        "corners": [
+          {
+            "position": [
+              44,
+              151
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              78,
+              151
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              78,
+              156
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              44,
+              156
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          }
+        ],
+        "edges": [
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          }
+        ]
+      }
+    },
+    {
+      "id": "right-upper-whisker",
+      "kind": "rounded_polygon",
+      "parent": "face-root",
+      "style": {
+        "color": [
+          7,
+          16,
+          24
+        ],
+        "opacity": 1,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          267.6558,
+          149.5455
+        ],
+        "rotation_degrees": 0,
+        "scale": [
+          1,
+          1
+        ],
+        "pivot": [
+          258.5,
+          140
+        ]
+      },
+      "rounded_polygon": {
+        "corners": [
+          {
+            "position": [
+              241,
+              141
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              275,
+              134
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              276,
+              139
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              242,
+              146
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          }
+        ],
+        "edges": [
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          }
+        ]
+      }
+    },
+    {
+      "id": "right-lower-whisker",
+      "kind": "rounded_polygon",
+      "parent": "face-root",
+      "style": {
+        "color": [
+          7,
+          16,
+          24
+        ],
+        "opacity": 1,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          265.0389,
+          162.2663
+        ],
+        "rotation_degrees": 0,
+        "scale": [
+          0.68,
+          1
+        ],
+        "pivot": [
+          259,
+          153.5
+        ]
+      },
+      "rounded_polygon": {
+        "corners": [
+          {
+            "position": [
+              242,
+              151
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              276,
+              151
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              276,
+              156
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              242,
+              156
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          }
+        ],
+        "edges": [
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0,
+            "start": 0.28,
+            "end": 0.28
+          }
+        ]
+      }
+    },
+    {
+      "id": "left-eye",
+      "kind": "rounded_polygon",
+      "parent": "face-root",
+      "style": {
+        "color": [
+          248,
+          245,
+          237
+        ],
+        "opacity": 1,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          117.3,
+          149.6
+        ],
+        "rotation_degrees": 0,
+        "scale": [
+          1.22,
+          1.18
+        ],
+        "pivot": [
+          120,
+          144
+        ]
+      },
+      "rounded_polygon": {
+        "corners": [
+          {
+            "position": [
+              120,
+              90
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.42
+          },
+          {
+            "position": [
+              152.6,
+              143
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              127.7,
+              179.5
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.52
+          },
+          {
+            "position": [
+              86.6,
+              144.4
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          }
+        ],
+        "edges": [
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          },
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          },
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          },
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          }
+        ]
+      }
+    },
+    {
+      "id": "right-eye",
+      "kind": "rounded_polygon",
+      "parent": "face-root",
+      "style": {
+        "color": [
+          248,
+          245,
+          237
+        ],
+        "opacity": 1,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          202.7,
+          149.6
+        ],
+        "rotation_degrees": 0,
+        "scale": [
+          1.22,
+          1.18
+        ],
+        "pivot": [
+          200,
+          144
+        ]
+      },
+      "rounded_polygon": {
+        "corners": [
+          {
+            "position": [
+              200,
+              90
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.42
+          },
+          {
+            "position": [
+              233.4,
+              144.4
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              192.3,
+              179.5
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.52
+          },
+          {
+            "position": [
+              167.4,
+              143
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          }
+        ],
+        "edges": [
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          },
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          },
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          },
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          }
+        ]
+      }
+    },
+    {
+      "id": "left-pupil",
+      "kind": "rounded_polygon",
+      "parent": "left-eye",
+      "style": {
+        "color": [
+          7,
+          16,
+          24
+        ],
+        "opacity": 1,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          127.8,
+          140.6
+        ],
+        "rotation_degrees": 0,
+        "scale": [
+          1,
+          1
+        ],
+        "pivot": [
+          120,
+          144
+        ]
+      },
+      "rounded_polygon": {
+        "corners": [
+          {
+            "position": [
+              120,
+              122
+            ],
+            "roundness": 0.34,
+            "cap_tension": 0.4
+          },
+          {
+            "position": [
+              133,
+              144
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              120,
+              164
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.4
+          },
+          {
+            "position": [
+              107,
+              144
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          }
+        ],
+        "edges": [
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          },
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          },
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          },
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          }
+        ]
+      }
+    },
+    {
+      "id": "right-pupil",
+      "kind": "rounded_polygon",
+      "parent": "right-eye",
+      "style": {
+        "color": [
+          7,
+          16,
+          24
+        ],
+        "opacity": 1,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          192.2,
+          140.6
+        ],
+        "rotation_degrees": 0,
+        "scale": [
+          1,
+          1
+        ],
+        "pivot": [
+          200,
+          144
+        ]
+      },
+      "rounded_polygon": {
+        "corners": [
+          {
+            "position": [
+              200,
+              122
+            ],
+            "roundness": 0.34,
+            "cap_tension": 0.4
+          },
+          {
+            "position": [
+              213,
+              144
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              200,
+              164
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.4
+          },
+          {
+            "position": [
+              187,
+              144
+            ],
+            "roundness": 0.35,
+            "cap_tension": 0.55
+          }
+        ],
+        "edges": [
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          },
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          },
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          },
+          {
+            "bulge": 0.25,
+            "start": 0.45,
+            "end": 0.45
+          }
+        ]
+      }
+    },
+    {
+      "id": "left-eyelid-mask",
+      "kind": "rounded_polygon",
+      "parent": "face-root",
+      "style": {
+        "color": [
+          7,
+          16,
+          24
+        ],
+        "opacity": 1,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          120,
+          88
+        ],
+        "rotation_degrees": 0,
+        "scale": [
+          1,
+          1
+        ],
+        "pivot": [
+          120,
+          88
+        ]
+      },
+      "rounded_polygon": {
+        "corners": [
+          {
+            "position": [
+              86,
+              88
+            ],
+            "roundness": 0.18,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              154,
+              88
+            ],
+            "roundness": 0.18,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              154,
+              105
+            ],
+            "roundness": 0.3,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              86,
+              105
+            ],
+            "roundness": 0.3,
+            "cap_tension": 0.55
+          }
+        ],
+        "edges": [
+          {
+            "bulge": 0.0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0.0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0.35,
+            "start": 0.34,
+            "end": 0.34
+          },
+          {
+            "bulge": 0.0,
+            "start": 0.28,
+            "end": 0.28
+          }
+        ]
+      }
+    },
+    {
+      "id": "right-eyelid-mask",
+      "kind": "rounded_polygon",
+      "parent": "face-root",
+      "style": {
+        "color": [
+          7,
+          16,
+          24
+        ],
+        "opacity": 1,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          200,
+          88
+        ],
+        "rotation_degrees": 0,
+        "scale": [
+          1,
+          1
+        ],
+        "pivot": [
+          200,
+          88
+        ]
+      },
+      "rounded_polygon": {
+        "corners": [
+          {
+            "position": [
+              166,
+              88
+            ],
+            "roundness": 0.18,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              234,
+              88
+            ],
+            "roundness": 0.18,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              234,
+              105
+            ],
+            "roundness": 0.3,
+            "cap_tension": 0.55
+          },
+          {
+            "position": [
+              166,
+              105
+            ],
+            "roundness": 0.3,
+            "cap_tension": 0.55
+          }
+        ],
+        "edges": [
+          {
+            "bulge": 0.0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0.0,
+            "start": 0.28,
+            "end": 0.28
+          },
+          {
+            "bulge": 0.35,
+            "start": 0.34,
+            "end": 0.34
+          },
+          {
+            "bulge": 0.0,
+            "start": 0.28,
+            "end": 0.28
+          }
+        ]
+      }
+    },
+    {
+      "id": "left-blush",
+      "kind": "circle",
+      "parent": "face-root",
+      "style": {
+        "color": [
+          244,
+          132,
+          150
+        ],
+        "opacity": 0,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          91,
+          173
+        ],
+        "rotation_degrees": 0,
+        "scale": [
+          1,
+          1
+        ],
+        "pivot": [
+          91,
+          173
+        ]
+      },
+      "circle": {
+        "center": [
+          91,
+          173
+        ],
+        "radius": 11
+      }
+    },
+    {
+      "id": "right-blush",
+      "kind": "circle",
+      "parent": "face-root",
+      "style": {
+        "color": [
+          244,
+          132,
+          150
+        ],
+        "opacity": 0,
+        "stroke_width": 0,
+        "fill": true,
+        "stroke": false
+      },
+      "transform": {
+        "translation": [
+          229,
+          173
+        ],
+        "rotation_degrees": 0,
+        "scale": [
+          1,
+          1
+        ],
+        "pivot": [
+          229,
+          173
+        ]
+      },
+      "circle": {
+        "center": [
+          229,
+          173
+        ],
+        "radius": 11
+      }
+    }
+  ]
+}

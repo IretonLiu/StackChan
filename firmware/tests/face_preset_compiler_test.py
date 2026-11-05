@@ -10,6 +10,7 @@ from pathlib import Path
 FIRMWARE = Path(__file__).resolve().parents[1]
 COMPILER = FIRMWARE / "tools" / "compile_face_presets.py"
 VALID = FIRMWARE / "pet_faces" / "kiwi_v1.petface.json"
+KIWI_V2 = FIRMWARE / "pet_faces" / "kiwi_v2.petface.json"
 
 
 def node(scene, node_id):
@@ -36,7 +37,10 @@ def make_concave(scene):
 
 class FacePresetCompilerTest(unittest.TestCase):
     def compile(self, source, output):
-        return subprocess.run([sys.executable, str(COMPILER), str(source), "--output", str(output)],
+        # The project contract now selects Kiwi v2. Include it alongside the
+        # small v1 fixture so individual fixture mutations are tested under the
+        # same multi-preset compilation used by the firmware build.
+        return subprocess.run([sys.executable, str(COMPILER), str(source), str(KIWI_V2), "--output", str(output)],
                               capture_output=True, text=True)
 
     def test_valid_scene_generates_compilable_header(self):
@@ -46,6 +50,7 @@ class FacePresetCompilerTest(unittest.TestCase):
             result = self.compile(VALID, header)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("k_idle_cat", header.read_text())
+            self.assertIn("k_kiwi_v2_eyelids", header.read_text())
             self.assertIn("k_idle_cat_alert_targets", header.read_text())
             self.assertIn("FaceAnimationGoalDefinition k_idle_cat_animation_goals", header.read_text())
             self.assertIn("FaceMotionSource::Keyframes", header.read_text())
