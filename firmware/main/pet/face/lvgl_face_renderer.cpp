@@ -287,9 +287,13 @@ void LvglFaceRenderer::drawInk(const FaceDrawing& drawing, const lv_area_t& area
         const FacePath& path = drawing.paths[index];
         if (path.masked_occluder) continue;
         submitPath(descriptor, path, mask_only);
+        if (mask_only) break;
     }
-    // One vector task per ordinary layer; the mask is a transparent coverage
-    // rendering of the same paths, not a second geometry representation.
+    // The first ordinary path is the authored outer face silhouette. It is the
+    // exact colour mask needed by the lids: eyes, pupils, whiskers, and blush
+    // are inside it, while a lid must never reveal outside it. Rasterising that
+    // one contour avoids duplicating every interior vector path each frame.
+    // Normal drawing still submits every ordinary path in painter order.
     lv_draw_vector(descriptor);
     lv_canvas_finish_layer(mask_only ? mask_canvas_ : canvas_, &layer);
     lv_draw_vector_dsc_delete(descriptor);

@@ -1871,7 +1871,7 @@
                 "channel": "transform.translation_y",
                 "priority": 0,
                 "response": {
-                  "frequency_hz": 30,
+                  "frequency_hz": 14,
                   "damping_ratio": 1,
                   "maximum_step_seconds": 0.008333
                 },
@@ -1896,7 +1896,7 @@
                 "channel": "transform.translation_y",
                 "priority": 0,
                 "response": {
-                  "frequency_hz": 30,
+                  "frequency_hz": 14,
                   "damping_ratio": 1,
                   "maximum_step_seconds": 0.008333
                 },
@@ -1936,7 +1936,7 @@
                 "channel": "transform.translation_y",
                 "priority": 0,
                 "response": {
-                  "frequency_hz": 30,
+                  "frequency_hz": 14,
                   "damping_ratio": 1,
                   "maximum_step_seconds": 0.008333
                 },
@@ -1984,7 +1984,7 @@
                 "channel": "transform.rotation_degrees",
                 "priority": 0,
                 "response": {
-                  "frequency_hz": 30,
+                  "frequency_hz": 14,
                   "damping_ratio": 1,
                   "maximum_step_seconds": 0.008333
                 },
@@ -2024,7 +2024,7 @@
                 "channel": "transform.rotation_degrees",
                 "priority": 0,
                 "response": {
-                  "frequency_hz": 30,
+                  "frequency_hz": 14,
                   "damping_ratio": 1,
                   "maximum_step_seconds": 0.008333
                 },
@@ -2064,7 +2064,7 @@
                 "channel": "transform.rotation_degrees",
                 "priority": 0,
                 "response": {
-                  "frequency_hz": 30,
+                  "frequency_hz": 14,
                   "damping_ratio": 1,
                   "maximum_step_seconds": 0.008333
                 },
@@ -2100,7 +2100,7 @@
                 "channel": "transform.rotation_degrees",
                 "priority": 0,
                 "response": {
-                  "frequency_hz": 30,
+                  "frequency_hz": 14,
                   "damping_ratio": 1,
                   "maximum_step_seconds": 0.008333
                 },
@@ -2136,7 +2136,7 @@
                 "channel": "transform.rotation_degrees",
                 "priority": 0,
                 "response": {
-                  "frequency_hz": 30,
+                  "frequency_hz": 14,
                   "damping_ratio": 1,
                   "maximum_step_seconds": 0.008333
                 },
@@ -2172,7 +2172,7 @@
                 "channel": "transform.rotation_degrees",
                 "priority": 0,
                 "response": {
-                  "frequency_hz": 30,
+                  "frequency_hz": 14,
                   "damping_ratio": 1,
                   "maximum_step_seconds": 0.008333
                 },
