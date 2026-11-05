@@ -1861,31 +1861,6 @@
         "duration_ms": 0,
         "programs": [
           {
-            "id": "breathing",
-            "duration_seconds": 4.2,
-            "loop": true,
-            "priority": 0,
-            "tracks": [
-              {
-                "node": "face-root",
-                "channel": "transform.translation_y",
-                "priority": 0,
-                "response": {
-                  "frequency_hz": 14,
-                  "damping_ratio": 1,
-                  "maximum_step_seconds": 0.008333
-                },
-                "source": {
-                  "kind": "sine",
-                  "center": 120,
-                  "amplitude": 1,
-                  "period_seconds": 4.2,
-                  "phase_radians": 0
-                }
-              }
-            ]
-          },
-          {
             "id": "eyelid-blink",
             "duration_seconds": 4.8,
             "loop": true,

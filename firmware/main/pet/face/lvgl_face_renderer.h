@@ -58,8 +58,8 @@ private:
     lv_draw_buf_t* draw_buffer_      = nullptr;
     lv_draw_buf_t* mask_draw_buffer_ = nullptr;
     Color drawing_background_{};
-    lv_area_t previous_ink_{};
-    bool previous_ink_valid_ = false;
+    FaceDrawing previous_drawing_{};
+    bool previous_drawing_valid_ = false;
     LvglFaceRenderStageMetrics last_stage_metrics_{};
 };
 

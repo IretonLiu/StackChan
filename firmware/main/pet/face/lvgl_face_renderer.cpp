@@ -29,6 +29,190 @@ lv_fpoint_t point(Vec2 value)
     return {value.x, value.y};
 }
 
+bool sameColor(Color first, Color second)
+{
+    return first.red == second.red && first.green == second.green && first.blue == second.blue;
+}
+
+bool extent(const FacePath& path, float& low_x, float& low_y, float& high_x, float& high_y)
+{
+    bool any_point = false;
+    for (uint8_t index = 0; index < path.command_count; ++index) {
+        const PathCommand& command = path.commands[index];
+        const Vec2 points[3]       = {command.first, command.second, command.end};
+        const uint8_t count =
+            command.type == PathCommandType::Cubic
+                ? 3
+                : ((command.type == PathCommandType::Move || command.type == PathCommandType::Line) ? 1 : 0);
+        for (uint8_t point_index = 0; point_index < count; ++point_index) {
+            const Vec2& value = points[point_index];
+            if (!any_point) {
+                low_x = high_x = value.x;
+                low_y = high_y = value.y;
+                any_point      = true;
+            } else {
+                low_x  = std::min(low_x, value.x);
+                low_y  = std::min(low_y, value.y);
+                high_x = std::max(high_x, value.x);
+                high_y = std::max(high_y, value.y);
+            }
+        }
+    }
+    return any_point;
+}
+
+bool overlaps(const FacePath& first, const FacePath& second)
+{
+    float first_low_x, first_low_y, first_high_x, first_high_y;
+    float second_low_x, second_low_y, second_high_x, second_high_y;
+    return extent(first, first_low_x, first_low_y, first_high_x, first_high_y) &&
+           extent(second, second_low_x, second_low_y, second_high_x, second_high_y) && first_low_x < second_high_x &&
+           second_low_x < first_high_x && first_low_y < second_high_y && second_low_y < first_high_y;
+}
+
+bool same(Vec2 first, Vec2 second)
+{
+    return first.x == second.x && first.y == second.y;
+}
+
+bool same(const PathStyle& first, const PathStyle& second)
+{
+    return sameColor(first.color, second.color) && first.opacity == second.opacity &&
+           first.stroke_width == second.stroke_width && first.fill == second.fill && first.stroke == second.stroke;
+}
+
+bool same(const PathCommand& first, const PathCommand& second)
+{
+    return first.type == second.type && same(first.first, second.first) && same(first.second, second.second) &&
+           same(first.end, second.end);
+}
+
+bool same(const FacePath& first, const FacePath& second)
+{
+    if (first.command_count != second.command_count || first.masked_occluder != second.masked_occluder ||
+        !same(first.style, second.style))
+        return false;
+    for (uint8_t index = 0; index < first.command_count; ++index)
+        if (!same(first.commands[index], second.commands[index])) return false;
+    return true;
+}
+
+bool intersects(const lv_area_t& first, const lv_area_t& second)
+{
+    return first.x1 <= second.x2 && second.x1 <= first.x2 && first.y1 <= second.y2 && second.y1 <= first.y2;
+}
+
+bool pathArea(const FacePath& path, lv_area_t& result)
+{
+    float low_x, low_y, high_x, high_y;
+    if (!extent(path, low_x, low_y, high_x, high_y)) return false;
+    const float margin = (path.style.stroke ? path.style.stroke_width * 0.5f : 0.0f) + 2.0f;
+    result.x1          = std::max<int32_t>(0, static_cast<int32_t>(std::floor(low_x - margin)));
+    result.y1          = std::max<int32_t>(0, static_cast<int32_t>(std::floor(low_y - margin)));
+    result.x2          = std::min<int32_t>(kCanvasWidth - 1, static_cast<int32_t>(std::ceil(high_x + margin)));
+    result.y2          = std::min<int32_t>(kCanvasHeight - 1, static_cast<int32_t>(std::ceil(high_y + margin)));
+    return result.x1 <= result.x2 && result.y1 <= result.y2;
+}
+
+void includeArea(const lv_area_t& area, lv_area_t& target, bool& has_target)
+{
+    if (has_target) {
+        target.x1 = std::min(target.x1, area.x1);
+        target.y1 = std::min(target.y1, area.y1);
+        target.x2 = std::max(target.x2, area.x2);
+        target.y2 = std::max(target.y2, area.y2);
+    } else {
+        target     = area;
+        has_target = true;
+    }
+}
+
+void includePathArea(const FacePath& path, lv_area_t& target, bool& has_target)
+{
+    lv_area_t path_area{};
+    if (pathArea(path, path_area)) includeArea(path_area, target, has_target);
+}
+
+bool translatedVertically(const FacePath& previous, const FacePath& current, float& delta_y)
+{
+    if (!previous.masked_occluder || !current.masked_occluder || previous.command_count != current.command_count ||
+        !same(previous.style, current.style))
+        return false;
+    bool found_point = false;
+    for (uint8_t index = 0; index < current.command_count; ++index) {
+        const PathCommand& before = previous.commands[index];
+        const PathCommand& after  = current.commands[index];
+        if (before.type != after.type) return false;
+        const Vec2 previous_points[3] = {before.first, before.second, before.end};
+        const Vec2 current_points[3]  = {after.first, after.second, after.end};
+        const uint8_t count =
+            after.type == PathCommandType::Cubic
+                ? 3
+                : ((after.type == PathCommandType::Move || after.type == PathCommandType::Line) ? 1 : 0);
+        for (uint8_t point_index = 0; point_index < count; ++point_index) {
+            const float delta_x = current_points[point_index].x - previous_points[point_index].x;
+            const float y       = current_points[point_index].y - previous_points[point_index].y;
+            if (std::abs(delta_x) > 0.0001f || (found_point && std::abs(y - delta_y) > 0.0001f)) return false;
+            delta_y     = y;
+            found_point = true;
+        }
+    }
+    return found_point && std::abs(delta_y) > 0.0001f;
+}
+
+bool includeOccluderDelta(const FacePath& previous, const FacePath& current, lv_area_t& target, bool& has_target)
+{
+    float delta_y = 0.0f;
+    float previous_low_x, previous_low_y, previous_high_x, previous_high_y;
+    float current_low_x, current_low_y, current_high_x, current_high_y;
+    if (!translatedVertically(previous, current, delta_y) ||
+        !extent(previous, previous_low_x, previous_low_y, previous_high_x, previous_high_y) ||
+        !extent(current, current_low_x, current_low_y, current_high_x, current_high_y))
+        return false;
+
+    const auto include_band = [&](float low_y, float high_y) {
+        lv_area_t band{
+            std::max<int32_t>(0, static_cast<int32_t>(std::floor(std::min(previous_low_x, current_low_x) - 2.0f))),
+            std::max<int32_t>(0, static_cast<int32_t>(std::floor(low_y - 2.0f))),
+            std::min<int32_t>(kCanvasWidth - 1,
+                              static_cast<int32_t>(std::ceil(std::max(previous_high_x, current_high_x) + 2.0f))),
+            std::min<int32_t>(kCanvasHeight - 1, static_cast<int32_t>(std::ceil(high_y + 2.0f))),
+        };
+        if (band.x1 <= band.x2 && band.y1 <= band.y2) includeArea(band, target, has_target);
+    };
+    // A translated rectangle changes only its entering and leaving edges. The
+    // upper edge remains off-canvas for the authored lids, so this normally
+    // reduces a 180px-high redraw to a few scanlines at the lower edge.
+    include_band(std::min(previous_high_y, current_high_y), std::max(previous_high_y, current_high_y));
+    include_band(std::min(previous_low_y, current_low_y), std::max(previous_low_y, current_low_y));
+    return true;
+}
+
+bool needsOccluderMask(const FaceDrawing& drawing)
+{
+    const FacePath* shell = nullptr;
+    for (uint8_t index = 0; index < drawing.path_count; ++index) {
+        if (!drawing.paths[index].masked_occluder) {
+            shell = &drawing.paths[index];
+            break;
+        }
+    }
+    if (shell == nullptr) return false;
+
+    for (uint8_t occluder_index = 0; occluder_index < drawing.path_count; ++occluder_index) {
+        const FacePath& occluder = drawing.paths[occluder_index];
+        if (!occluder.masked_occluder || !occluder.style.fill || occluder.style.opacity <= 0.0f) continue;
+        for (uint8_t path_index = 0; path_index < drawing.path_count; ++path_index) {
+            const FacePath& path = drawing.paths[path_index];
+            // The shell and same-colour details are visually unchanged by an
+            // opaque lid. Only a differently coloured feature needs masking.
+            if (path.masked_occluder || !path.style.fill || sameColor(path.style.color, shell->style.color)) continue;
+            if (overlaps(occluder, path)) return true;
+        }
+    }
+    return false;
+}
+
 void configure(lv_draw_vector_dsc_t* descriptor, const PathStyle& style)
 {
     lv_draw_vector_dsc_set_fill_opa(descriptor,
@@ -204,42 +388,53 @@ void LvglFaceRenderer::render(const FaceDrawing& drawing)
         // not only the current face ink region.
         dirty     = {0, 0, kCanvasWidth - 1, kCanvasHeight - 1};
         has_dirty = true;
-    } else if (has_ink) {
-        dirty     = ink_area;
-        has_dirty = true;
-        if (previous_ink_valid_) {
-            unite(dirty, previous_ink_);
+    } else if (!previous_drawing_valid_) {
+        if (has_ink) {
+            dirty     = ink_area;
+            has_dirty = true;
         }
-    } else if (previous_ink_valid_) {
-        dirty     = previous_ink_;
-        has_dirty = true;
+    } else {
+        const uint8_t count = std::max(drawing.path_count, previous_drawing_.path_count);
+        for (uint8_t index = 0; index < count; ++index) {
+            const bool has_current  = index < drawing.path_count;
+            const bool has_previous = index < previous_drawing_.path_count;
+            if (has_current && has_previous && same(drawing.paths[index], previous_drawing_.paths[index])) continue;
+            if (has_current && has_previous &&
+                includeOccluderDelta(previous_drawing_.paths[index], drawing.paths[index], dirty, has_dirty))
+                continue;
+            if (has_current) includePathArea(drawing.paths[index], dirty, has_dirty);
+            if (has_previous) includePathArea(previous_drawing_.paths[index], dirty, has_dirty);
+        }
     }
 
+    const bool needs_occluder_mask = has_ink && needsOccluderMask(drawing);
     if (has_dirty) {
         expand(dirty);
         int64_t started_us = esp_timer_get_time();
         clearArea(dirty, drawing.background);
-        clearMaskArea(dirty);
+        if (needs_occluder_mask) clearMaskArea(dirty);
         last_stage_metrics_.clear_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
         if (has_ink) {
             started_us = esp_timer_get_time();
             drawInk(drawing, dirty, false);
             last_stage_metrics_.ink_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
 
-            started_us = esp_timer_get_time();
-            drawInk(drawing, dirty, true);
-            last_stage_metrics_.coverage_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
+            if (needs_occluder_mask) {
+                started_us = esp_timer_get_time();
+                drawInk(drawing, dirty, true);
+                last_stage_metrics_.coverage_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
 
-            started_us = esp_timer_get_time();
-            drawMaskedOccluders(drawing, dirty);
-            last_stage_metrics_.occluder_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
+                started_us = esp_timer_get_time();
+                drawMaskedOccluders(drawing, dirty);
+                last_stage_metrics_.occluder_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
+            }
         }
         lv_obj_invalidate_area(canvas_, &dirty);
     }
 
-    previous_ink_       = ink_area;
-    previous_ink_valid_ = has_ink;
-    drawing_background_ = drawing.background;
+    previous_drawing_       = drawing;
+    previous_drawing_valid_ = true;
+    drawing_background_     = drawing.background;
 #else
     lv_canvas_fill_bg(canvas_, toLvColor(drawing.background), LV_OPA_COVER);
     lv_obj_invalidate(canvas_);
@@ -286,7 +481,12 @@ void LvglFaceRenderer::drawInk(const FaceDrawing& drawing, const lv_area_t& area
     for (uint8_t index = 0; index < drawing.path_count; ++index) {
         const FacePath& path = drawing.paths[index];
         if (path.masked_occluder) continue;
-        submitPath(descriptor, path, mask_only);
+        lv_area_t path_area{};
+        if (pathArea(path, path_area) && intersects(path_area, area)) {
+            submitPath(descriptor, path, mask_only);
+        }
+        // The coverage layer is the first ordinary path (the face shell),
+        // whether or not this particular dirty band intersects it.
         if (mask_only) break;
     }
     // The first ordinary path is the authored outer face silhouette. It is the

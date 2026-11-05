@@ -37,9 +37,10 @@ struct LvglFacePresentationMetrics {
  */
 class LvglFacePresenter {
 public:
-    // Align to the configured LVGL refresh period. Faster timer periods did
-    // not increase observed presentation throughput on the ILI9342 path.
-    static constexpr uint32_t kPresentationIntervalMs = 33;
+    // Sample faster than the 30 Hz simulation. The mailbox coalesces stale
+    // drawings, while the shorter timer avoids dropping fresh blink frames
+    // when a partial vector redraw completes early.
+    static constexpr uint32_t kPresentationIntervalMs = 16;
 
     LvglFacePresenter(lv_obj_t* parent, FaceDrawingMailbox& mailbox);
     ~LvglFacePresenter();
