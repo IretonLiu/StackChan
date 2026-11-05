@@ -220,7 +220,7 @@ void AppPetBase::onRunning()
                 _face_presenter == nullptr ? pet::face::LvglFacePresentationMetrics{} : _face_presenter->takeMetrics();
             mclog::tagInfo(
                 kTag,
-                "face perf {}ms: simulation={} ({}/s) tick ms avg/max={}/{} published={}/{} dropped={} lvgl renders={} (target <={}/s) failures={} eval us avg/max={}/{} advance={}/{} build={}/{} publish={}/{} lvgl render={}/{} stack free min={}B",
+                "face perf {}ms: simulation={} ({}/s) tick ms avg/max={}/{} published={}/{} dropped={} lvgl renders={} (target <={}/s) failures={} eval us avg/max={}/{} advance={}/{} build={}/{} publish={}/{} lvgl render={}/{} [clear/ink/mask/lids={}/{}/{}/{}] stack free min={}B",
                 static_cast<unsigned>(diagnostic_elapsed_ms), static_cast<unsigned>(frames),
                 static_cast<unsigned>(frames * 1000u / diagnostic_elapsed_ms),
                 static_cast<unsigned>(frames == 0 ? 0 : _face_diagnostics.tick_ms / frames),
@@ -242,6 +242,18 @@ void AppPetBase::onRunning()
                                           ? 0
                                           : presentation_metrics.render_us / presentation_metrics.renders),
                 static_cast<unsigned>(presentation_metrics.max_render_us),
+                static_cast<unsigned>(presentation_metrics.renders == 0
+                                          ? 0
+                                          : presentation_metrics.clear_us / presentation_metrics.renders),
+                static_cast<unsigned>(presentation_metrics.renders == 0
+                                          ? 0
+                                          : presentation_metrics.ink_us / presentation_metrics.renders),
+                static_cast<unsigned>(presentation_metrics.renders == 0
+                                          ? 0
+                                          : presentation_metrics.coverage_us / presentation_metrics.renders),
+                static_cast<unsigned>(presentation_metrics.renders == 0
+                                          ? 0
+                                          : presentation_metrics.occluder_us / presentation_metrics.renders),
                 static_cast<unsigned>(presentation_metrics.min_stack_free_bytes));
             logFaceMemory("sample");
             _face_diagnostics            = {};

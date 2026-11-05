@@ -5,6 +5,8 @@
 
 #include "glyph_paths.h"
 
+#include <esp_timer.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -185,6 +187,7 @@ void LvglFaceRenderer::render(const FacePose& pose)
 void LvglFaceRenderer::render(const FaceDrawing& drawing)
 {
 #if LV_USE_VECTOR_GRAPHIC
+    last_stage_metrics_ = {};
     lv_area_t ink_area{};
     const bool has_ink = drawing.path_count > 0 && bounds(drawing, ink_area);
 
@@ -214,12 +217,22 @@ void LvglFaceRenderer::render(const FaceDrawing& drawing)
 
     if (has_dirty) {
         expand(dirty);
+        int64_t started_us = esp_timer_get_time();
         clearArea(dirty, drawing.background);
         clearMaskArea(dirty);
+        last_stage_metrics_.clear_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
         if (has_ink) {
+            started_us = esp_timer_get_time();
             drawInk(drawing, dirty, false);
+            last_stage_metrics_.ink_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
+
+            started_us = esp_timer_get_time();
             drawInk(drawing, dirty, true);
+            last_stage_metrics_.coverage_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
+
+            started_us = esp_timer_get_time();
             drawMaskedOccluders(drawing, dirty);
+            last_stage_metrics_.occluder_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
         }
         lv_obj_invalidate_area(canvas_, &dirty);
     }

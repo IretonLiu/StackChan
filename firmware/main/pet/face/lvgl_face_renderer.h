@@ -9,6 +9,13 @@
 
 namespace pet::face {
 
+struct LvglFaceRenderStageMetrics {
+    uint32_t clear_us    = 0;
+    uint32_t ink_us      = 0;
+    uint32_t coverage_us = 0;
+    uint32_t occluder_us = 0;
+};
+
 /**
  * Pet Base adapter for the shared, smooth face path model.
  *
@@ -30,6 +37,10 @@ public:
 
     void render(const FacePose& pose);
     void render(const FaceDrawing& drawing);
+    [[nodiscard]] LvglFaceRenderStageMetrics lastStageMetrics() const
+    {
+        return last_stage_metrics_;
+    }
 
 private:
     static lv_color_t toLvColor(Color color);
@@ -49,6 +60,7 @@ private:
     Color drawing_background_{};
     lv_area_t previous_ink_{};
     bool previous_ink_valid_ = false;
+    LvglFaceRenderStageMetrics last_stage_metrics_{};
 };
 
 }  // namespace pet::face
