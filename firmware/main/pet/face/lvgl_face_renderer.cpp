@@ -305,7 +305,17 @@ void LvglFaceRenderer::drawMaskedOccluders(const FaceDrawing& drawing, const lv_
     const uint32_t mask_stride        = mask_draw_buffer_->header.stride / 4;
     auto* destination                 = reinterpret_cast<uint32_t*>(draw_buffer_->data);
     const auto* mask                  = reinterpret_cast<const uint32_t*>(mask_draw_buffer_->data);
-    bool wrote                        = false;
+    // Lids inherit the actual face shell colour instead of maintaining a
+    // duplicate colour in every occluder node. This keeps their composited
+    // pixels visually continuous with the rendered outer face.
+    Color face_color{};
+    for (uint8_t index = 0; index < drawing.path_count; ++index) {
+        if (!drawing.paths[index].masked_occluder) {
+            face_color = drawing.paths[index].style.color;
+            break;
+        }
+    }
+    bool wrote = false;
 
     for (uint8_t index = 0; index < drawing.path_count; ++index) {
         const FacePath& path = drawing.paths[index];
@@ -349,13 +359,12 @@ void LvglFaceRenderer::drawMaskedOccluders(const FaceDrawing& drawing, const lv_
                 if (alpha == 0) continue;
                 const uint32_t old = destination_row[x];
                 const uint8_t red  = static_cast<uint8_t>(
-                    (uint16_t(path.style.color.red) * alpha + uint16_t((old >> 16u) & 0xffu) * (255u - alpha) + 127u) /
-                    255u);
+                    (uint16_t(face_color.red) * alpha + uint16_t((old >> 16u) & 0xffu) * (255u - alpha) + 127u) / 255u);
                 const uint8_t green = static_cast<uint8_t>(
-                    (uint16_t(path.style.color.green) * alpha + uint16_t((old >> 8u) & 0xffu) * (255u - alpha) + 127u) /
+                    (uint16_t(face_color.green) * alpha + uint16_t((old >> 8u) & 0xffu) * (255u - alpha) + 127u) /
                     255u);
                 const uint8_t blue = static_cast<uint8_t>(
-                    (uint16_t(path.style.color.blue) * alpha + uint16_t(old & 0xffu) * (255u - alpha) + 127u) / 255u);
+                    (uint16_t(face_color.blue) * alpha + uint16_t(old & 0xffu) * (255u - alpha) + 127u) / 255u);
                 destination_row[x] = 0xff000000u | (uint32_t(red) << 16u) | (uint32_t(green) << 8u) | blue;
                 wrote              = true;
             }
