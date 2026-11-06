@@ -48,15 +48,18 @@ private:
 #if LV_USE_VECTOR_GRAPHIC
     void clearArea(const lv_area_t& area, Color color);
     void clearMaskArea(const lv_area_t& area);
+    void clearOccluderArea(const lv_area_t& area);
     void drawInk(const FaceDrawing& drawing, const lv_area_t& area, bool mask_only);
     void drawMaskedOccluders(const FaceDrawing& drawing, const lv_area_t& area);
     static void submitPath(lv_draw_vector_dsc_t* descriptor, const FacePath& path, bool mask_only);
 #endif
 
-    lv_obj_t* canvas_                = nullptr;
-    lv_obj_t* mask_canvas_           = nullptr;
-    lv_draw_buf_t* draw_buffer_      = nullptr;
-    lv_draw_buf_t* mask_draw_buffer_ = nullptr;
+    lv_obj_t* canvas_                    = nullptr;
+    lv_obj_t* mask_canvas_               = nullptr;
+    lv_obj_t* occluder_canvas_           = nullptr;
+    lv_draw_buf_t* draw_buffer_          = nullptr;
+    lv_draw_buf_t* mask_draw_buffer_     = nullptr;
+    lv_draw_buf_t* occluder_draw_buffer_ = nullptr;
     Color drawing_background_{};
     FaceDrawing previous_drawing_{};
     bool previous_drawing_valid_ = false;

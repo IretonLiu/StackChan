@@ -1223,12 +1223,17 @@
         {
           "node": "left-ear",
           "channel": "transform.translation_x",
-          "value": 129.8481
+          "value": 122,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
         },
         {
           "node": "left-ear",
           "channel": "transform.translation_y",
-          "value": 146.9701,
+          "value": 150,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1238,7 +1243,7 @@
         {
           "node": "left-ear",
           "channel": "transform.rotation_degrees",
-          "value": -34,
+          "value": -42,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1248,12 +1253,17 @@
         {
           "node": "right-ear",
           "channel": "transform.translation_x",
-          "value": 188.0089
+          "value": 196,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
         },
         {
           "node": "right-ear",
           "channel": "transform.translation_y",
-          "value": 150.2817,
+          "value": 153,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1263,7 +1273,7 @@
         {
           "node": "right-ear",
           "channel": "transform.rotation_degrees",
-          "value": 61.5,
+          "value": 70,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1278,7 +1288,7 @@
         {
           "node": "left-eye",
           "channel": "transform.translation_y",
-          "value": 152.6,
+          "value": 149.6,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1288,7 +1298,7 @@
         {
           "node": "left-eye",
           "channel": "transform.scale_x",
-          "value": 1.38,
+          "value": 1.22,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1298,7 +1308,7 @@
         {
           "node": "left-eye",
           "channel": "transform.scale_y",
-          "value": 0.34,
+          "value": 1.18,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1318,7 +1328,7 @@
         {
           "node": "right-eye",
           "channel": "transform.translation_y",
-          "value": 152.6,
+          "value": 149.6,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1328,7 +1338,7 @@
         {
           "node": "right-eye",
           "channel": "transform.scale_x",
-          "value": 1.38,
+          "value": 1.22,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1338,7 +1348,7 @@
         {
           "node": "right-eye",
           "channel": "transform.scale_y",
-          "value": 0.34,
+          "value": 1.18,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1353,22 +1363,42 @@
         {
           "node": "left-upper-whisker",
           "channel": "transform.rotation_degrees",
-          "value": 0
+          "value": -10,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
         },
         {
           "node": "left-lower-whisker",
           "channel": "transform.rotation_degrees",
-          "value": 0
+          "value": -6,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
         },
         {
           "node": "right-upper-whisker",
           "channel": "transform.rotation_degrees",
-          "value": 0
+          "value": 10,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
         },
         {
           "node": "right-lower-whisker",
           "channel": "transform.rotation_degrees",
-          "value": 0
+          "value": 6,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
         },
         {
           "node": "left-blush",
@@ -1523,12 +1553,42 @@
         {
           "node": "left-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 55
+          "value": 48,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
         },
         {
           "node": "right-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 55
+          "value": 48,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-eyelid-mask",
+          "channel": "transform.rotation_degrees",
+          "value": -12,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-eyelid-mask",
+          "channel": "transform.rotation_degrees",
+          "value": 12,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
         }
       ]
     },
