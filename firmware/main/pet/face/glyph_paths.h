@@ -34,7 +34,7 @@ struct PathStyle {
 };
 
 constexpr size_t kMaxPathCommands = 12;
-constexpr size_t kMaxFacePaths    = 16;
+constexpr size_t kMaxFacePaths    = 18;
 
 struct FacePath {
     PathStyle style{};

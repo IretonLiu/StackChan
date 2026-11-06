@@ -78,7 +78,7 @@ inline constexpr FaceAnimationEventNameInfo kFaceAnimationEventNames[] = {
 };
 inline constexpr uint8_t kFaceAnimationEventNameCount = 8;
 
-inline constexpr uint8_t kMaxFacePresetNodes     = 16;
+inline constexpr uint8_t kMaxFacePresetNodes     = 18;
 inline constexpr uint8_t kMaxFacePresetPoses     = 8;
 inline constexpr uint8_t kMaxFacePoseTargets     = 64;
 inline constexpr uint8_t kMaxFaceAnimationGoals  = 8;
