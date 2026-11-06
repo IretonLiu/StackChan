@@ -2484,7 +2484,7 @@
                 "priority": 0,
                 "source": {
                   "kind": "sine",
-                  "center": 146.9701,
+                  "center": 150,
                   "amplitude": 0.8,
                   "period_seconds": 6.4,
                   "phase_radians": 3.141593
@@ -2496,7 +2496,7 @@
                 "priority": 0,
                 "source": {
                   "kind": "sine",
-                  "center": 150.2817,
+                  "center": 153,
                   "amplitude": 0.8,
                   "period_seconds": 6.4,
                   "phase_radians": 0
@@ -2508,7 +2508,7 @@
                 "priority": 0,
                 "source": {
                   "kind": "sine",
-                  "center": -34,
+                  "center": -42,
                   "amplitude": 1.2,
                   "period_seconds": 6.4,
                   "phase_radians": 3.141593
@@ -2520,10 +2520,474 @@
                 "priority": 0,
                 "source": {
                   "kind": "sine",
-                  "center": 61.5,
+                  "center": 70,
                   "amplitude": 1.0,
                   "period_seconds": 6.4,
                   "phase_radians": 0
+                }
+              }
+            ]
+          },
+          {
+            "id": "sleepy-lid-fall",
+            "duration_seconds": 1.0,
+            "loop": false,
+            "priority": 20,
+            "tracks": [
+              {
+                "node": "left-eyelid-mask",
+                "channel": "transform.translation_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 88
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": 88
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": 193
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": 193
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-eyelid-mask",
+                "channel": "transform.translation_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 88
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": 88
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": 193
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": 193
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-eyelid-mask",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": -12
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": -12
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-eyelid-mask",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": 12
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": 12
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "sleepy-settle",
+            "duration_seconds": 1.0,
+            "loop": false,
+            "priority": 20,
+            "tracks": [
+              {
+                "node": "left-ear",
+                "channel": "transform.translation_x",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 129.8481
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": 129.8481
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": 122
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": 122
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-ear",
+                "channel": "transform.translation_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 141.9701
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": 141.9701
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": 150
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": 150
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-ear",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": -19
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": -19
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": -42
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": -42
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-ear",
+                "channel": "transform.translation_x",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 188.0089
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": 188.0089
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": 196
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": 196
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-ear",
+                "channel": "transform.translation_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 145.2817
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": 145.2817
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": 153
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": 153
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-ear",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 48.5
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": 48.5
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": 70
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": 70
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-upper-whisker",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": -10
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": -10
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-lower-whisker",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": -6
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": -6
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-upper-whisker",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": 10
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": 10
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-lower-whisker",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.18,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": 6
+                    },
+                    {
+                      "time_seconds": 1.0,
+                      "value": 6
+                    }
+                  ]
                 }
               }
             ]
