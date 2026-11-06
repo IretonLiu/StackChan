@@ -2979,6 +2979,62 @@
                     }
                   ]
                 }
+              },
+              {
+                "node": "left-pupil",
+                "channel": "style.opacity",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 1,
+                      "value": 0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-pupil",
+                "channel": "style.opacity",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 0.82,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 1,
+                      "value": 0
+                    }
+                  ]
+                }
               }
             ]
           },
