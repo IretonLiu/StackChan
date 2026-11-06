@@ -2098,7 +2098,7 @@
         {
           "node": "left-pupil",
           "channel": "transform.scale_x",
-          "value": 1.7,
+          "value": 0.78,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -2108,7 +2108,7 @@
         {
           "node": "left-pupil",
           "channel": "transform.scale_y",
-          "value": 0.6,
+          "value": 1.55,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -2118,7 +2118,7 @@
         {
           "node": "right-pupil",
           "channel": "transform.scale_x",
-          "value": 1.7,
+          "value": 0.78,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -2128,7 +2128,7 @@
         {
           "node": "right-pupil",
           "channel": "transform.scale_y",
-          "value": 0.6,
+          "value": 1.55,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -4354,11 +4354,11 @@
                     },
                     {
                       "time_seconds": 0.68,
-                      "value": 1.7
+                      "value": 0.78
                     },
                     {
                       "time_seconds": 0.8,
-                      "value": 1.7
+                      "value": 0.78
                     }
                   ]
                 }
@@ -4386,11 +4386,11 @@
                     },
                     {
                       "time_seconds": 0.68,
-                      "value": 1.7
+                      "value": 0.78
                     },
                     {
                       "time_seconds": 0.8,
-                      "value": 1.7
+                      "value": 0.78
                     }
                   ]
                 }
@@ -4546,11 +4546,11 @@
                     },
                     {
                       "time_seconds": 0.68,
-                      "value": 0.6
+                      "value": 1.55
                     },
                     {
                       "time_seconds": 0.8,
-                      "value": 0.6
+                      "value": 1.55
                     }
                   ]
                 }
@@ -4578,11 +4578,11 @@
                     },
                     {
                       "time_seconds": 0.68,
-                      "value": 0.6
+                      "value": 1.55
                     },
                     {
                       "time_seconds": 0.8,
-                      "value": 0.6
+                      "value": 1.55
                     }
                   ]
                 }
