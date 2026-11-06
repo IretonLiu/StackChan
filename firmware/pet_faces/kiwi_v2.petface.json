@@ -1803,7 +1803,7 @@
         {
           "node": "left-ear",
           "channel": "transform.translation_y",
-          "value": 120.0
+          "value": 141.9701
         },
         {
           "node": "left-ear",
@@ -1823,7 +1823,7 @@
         {
           "node": "right-ear",
           "channel": "transform.translation_y",
-          "value": 120.0
+          "value": 145.2817
         },
         {
           "node": "right-ear",
@@ -2108,7 +2108,7 @@
         {
           "node": "left-pupil",
           "channel": "transform.scale_y",
-          "value": 1.0,
+          "value": 0.6,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -2128,7 +2128,7 @@
         {
           "node": "right-pupil",
           "channel": "transform.scale_y",
-          "value": 1.0,
+          "value": 0.6,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -4058,11 +4058,11 @@
                     },
                     {
                       "time_seconds": 0.68,
-                      "value": 120.0
+                      "value": 141.9701
                     },
                     {
                       "time_seconds": 0.8,
-                      "value": 120.0
+                      "value": 141.9701
                     }
                   ]
                 }
@@ -4154,11 +4154,11 @@
                     },
                     {
                       "time_seconds": 0.68,
-                      "value": 120.0
+                      "value": 145.2817
                     },
                     {
                       "time_seconds": 0.8,
-                      "value": 120.0
+                      "value": 145.2817
                     }
                   ]
                 }
@@ -4519,6 +4519,70 @@
                     {
                       "time_seconds": 0.8,
                       "value": 0.0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-pupil",
+                "channel": "transform.scale_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 0.6
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 0.6
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-pupil",
+                "channel": "transform.scale_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 0.6
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 0.6
                     }
                   ]
                 }
