@@ -284,6 +284,26 @@
           "node": "right-lower-eyelid-mask",
           "channel": "transform.translation_y",
           "value": 182
+        },
+        {
+          "node": "left-upper-whisker",
+          "channel": "transform.translation_y",
+          "value": 159.39
+        },
+        {
+          "node": "left-lower-whisker",
+          "channel": "transform.translation_y",
+          "value": 172.5
+        },
+        {
+          "node": "right-upper-whisker",
+          "channel": "transform.translation_y",
+          "value": 156.05
+        },
+        {
+          "node": "right-lower-whisker",
+          "channel": "transform.translation_y",
+          "value": 168.27
         }
       ]
     },
@@ -3303,11 +3323,11 @@
                   "keyframes": [
                     {
                       "time_seconds": 0,
-                      "value": 180.39
+                      "value": 159.39
                     },
                     {
                       "time_seconds": 0.18,
-                      "value": 180.39
+                      "value": 159.39
                     },
                     {
                       "time_seconds": 0.82,
@@ -3335,11 +3355,11 @@
                   "keyframes": [
                     {
                       "time_seconds": 0,
-                      "value": 193
+                      "value": 172.5
                     },
                     {
                       "time_seconds": 0.18,
-                      "value": 193
+                      "value": 172.5
                     },
                     {
                       "time_seconds": 0.82,
@@ -3367,11 +3387,11 @@
                   "keyframes": [
                     {
                       "time_seconds": 0,
-                      "value": 174.55
+                      "value": 156.05
                     },
                     {
                       "time_seconds": 0.18,
-                      "value": 174.55
+                      "value": 156.05
                     },
                     {
                       "time_seconds": 0.82,
@@ -3399,11 +3419,11 @@
                   "keyframes": [
                     {
                       "time_seconds": 0,
-                      "value": 190.27
+                      "value": 168.27
                     },
                     {
                       "time_seconds": 0.18,
-                      "value": 190.27
+                      "value": 168.27
                     },
                     {
                       "time_seconds": 0.82,
@@ -4819,7 +4839,7 @@
           {
             "position": [
               78,
-              32
+              0
             ],
             "roundness": 0,
             "cap_tension": 0.55
@@ -4827,7 +4847,7 @@
           {
             "position": [
               160,
-              32
+              0
             ],
             "roundness": 0,
             "cap_tension": 0.55
@@ -4909,7 +4929,7 @@
           {
             "position": [
               160,
-              32
+              0
             ],
             "roundness": 0,
             "cap_tension": 0.55
@@ -4917,7 +4937,7 @@
           {
             "position": [
               242,
-              32
+              0
             ],
             "roundness": 0,
             "cap_tension": 0.55
