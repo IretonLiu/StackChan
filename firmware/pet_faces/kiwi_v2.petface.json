@@ -1798,17 +1798,17 @@
         {
           "node": "left-ear",
           "channel": "transform.translation_x",
-          "value": 129.8481
+          "value": 126.0
         },
         {
           "node": "left-ear",
           "channel": "transform.translation_y",
-          "value": 141.9701
+          "value": 124.0
         },
         {
           "node": "left-ear",
           "channel": "transform.rotation_degrees",
-          "value": -25,
+          "value": -38.0,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1818,17 +1818,17 @@
         {
           "node": "right-ear",
           "channel": "transform.translation_x",
-          "value": 188.0089
+          "value": 194.0
         },
         {
           "node": "right-ear",
           "channel": "transform.translation_y",
-          "value": 145.2817
+          "value": 124.0
         },
         {
           "node": "right-ear",
           "channel": "transform.rotation_degrees",
-          "value": 54.5,
+          "value": 66.0,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1853,12 +1853,12 @@
         {
           "node": "left-eye",
           "channel": "transform.scale_x",
-          "value": 1.22
+          "value": 1.45
         },
         {
           "node": "left-eye",
           "channel": "transform.scale_y",
-          "value": 1.36,
+          "value": 0.72,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1888,12 +1888,12 @@
         {
           "node": "right-eye",
           "channel": "transform.scale_x",
-          "value": 1.22
+          "value": 1.45
         },
         {
           "node": "right-eye",
           "channel": "transform.scale_y",
-          "value": 1.36,
+          "value": 0.72,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1908,22 +1908,22 @@
         {
           "node": "left-upper-whisker",
           "channel": "transform.rotation_degrees",
-          "value": 0
+          "value": -28.0
         },
         {
           "node": "left-lower-whisker",
           "channel": "transform.rotation_degrees",
-          "value": 0
+          "value": -40.0
         },
         {
           "node": "right-upper-whisker",
           "channel": "transform.rotation_degrees",
-          "value": 0
+          "value": 28.0
         },
         {
           "node": "right-lower-whisker",
           "channel": "transform.rotation_degrees",
-          "value": 0
+          "value": 40.0
         },
         {
           "node": "left-blush",
@@ -2094,6 +2094,66 @@
           "node": "right-lower-eyelid-mask",
           "channel": "transform.translation_y",
           "value": 182
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.scale_x",
+          "value": 1.45,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.scale_y",
+          "value": 0.75,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.scale_x",
+          "value": 1.45,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.scale_y",
+          "value": 0.75,
+          "response": {
+            "frequency_hz": 10,
+            "damping_ratio": 1,
+            "maximum_step_seconds": 0.008333
+          }
+        },
+        {
+          "node": "left-upper-whisker",
+          "channel": "transform.translation_y",
+          "value": 159.39
+        },
+        {
+          "node": "left-lower-whisker",
+          "channel": "transform.translation_y",
+          "value": 172.5
+        },
+        {
+          "node": "right-upper-whisker",
+          "channel": "transform.translation_y",
+          "value": 156.05
+        },
+        {
+          "node": "right-lower-whisker",
+          "channel": "transform.translation_y",
+          "value": 168.27
         }
       ]
     }
@@ -3891,6 +3951,598 @@
                     {
                       "time_seconds": 0.8,
                       "value": 202.7
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "wake-perk",
+            "duration_seconds": 0.8,
+            "loop": false,
+            "priority": 20,
+            "tracks": [
+              {
+                "node": "left-ear",
+                "channel": "transform.translation_x",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 129.8481
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 129.8481
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 126.0
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 126.0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-ear",
+                "channel": "transform.translation_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 141.9701
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 141.9701
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 124.0
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 124.0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-ear",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": -19
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": -19
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": -38.0
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": -38.0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-ear",
+                "channel": "transform.translation_x",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 188.0089
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 188.0089
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 194.0
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 194.0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-ear",
+                "channel": "transform.translation_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 145.2817
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 145.2817
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 124.0
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 124.0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-ear",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 48.5
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 48.5
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 66.0
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 66.0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-upper-whisker",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": -28.0
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": -28.0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-lower-whisker",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": -40.0
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": -40.0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-upper-whisker",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 28.0
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 28.0
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-lower-whisker",
+                "channel": "transform.rotation_degrees",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 0
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 40.0
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 40.0
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "wake-squint",
+            "duration_seconds": 0.8,
+            "loop": false,
+            "priority": 20,
+            "tracks": [
+              {
+                "node": "left-eye",
+                "channel": "transform.scale_x",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1.22
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 1.22
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 1.45
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 1.45
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-eye",
+                "channel": "transform.scale_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1.18
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 1.18
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 0.72
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 0.72
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-eye",
+                "channel": "transform.scale_x",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1.22
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 1.22
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 1.45
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 1.45
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-eye",
+                "channel": "transform.scale_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1.18
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 1.18
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 0.72
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 0.72
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-pupil",
+                "channel": "transform.scale_x",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1.32
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 1.32
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 1.45
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 1.45
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "left-pupil",
+                "channel": "transform.scale_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 0.75
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 0.75
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-pupil",
+                "channel": "transform.scale_x",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1.32
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 1.32
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 1.45
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 1.45
+                    }
+                  ]
+                }
+              },
+              {
+                "node": "right-pupil",
+                "channel": "transform.scale_y",
+                "priority": 0,
+                "response": {
+                  "frequency_hz": 10,
+                  "damping_ratio": 1,
+                  "maximum_step_seconds": 0.008333
+                },
+                "source": {
+                  "kind": "keyframes",
+                  "easing": "smoothstep",
+                  "keyframes": [
+                    {
+                      "time_seconds": 0,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 0.12,
+                      "value": 1
+                    },
+                    {
+                      "time_seconds": 0.68,
+                      "value": 0.75
+                    },
+                    {
+                      "time_seconds": 0.8,
+                      "value": 0.75
                     }
                   ]
                 }
