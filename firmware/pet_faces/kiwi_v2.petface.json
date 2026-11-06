@@ -268,12 +268,12 @@
         {
           "node": "left-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 0
+          "value": 88
         },
         {
           "node": "right-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 0
+          "value": 88
         }
       ]
     },
@@ -563,12 +563,12 @@
         {
           "node": "left-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 0
+          "value": 88
         },
         {
           "node": "right-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 0
+          "value": 88
         }
       ]
     },
@@ -873,12 +873,12 @@
         {
           "node": "left-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 0
+          "value": 88
         },
         {
           "node": "right-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 0
+          "value": 88
         }
       ]
     },
@@ -1193,12 +1193,12 @@
         {
           "node": "left-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 0
+          "value": 88
         },
         {
           "node": "right-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 0
+          "value": 88
         }
       ]
     },
@@ -1553,7 +1553,7 @@
         {
           "node": "left-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 48,
+          "value": 193,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1563,7 +1563,7 @@
         {
           "node": "right-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 48,
+          "value": 193,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1898,12 +1898,12 @@
         {
           "node": "left-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 0
+          "value": 88
         },
         {
           "node": "right-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 0
+          "value": 88
         }
       ]
     }
@@ -1941,27 +1941,27 @@
                   "keyframes": [
                     {
                       "time_seconds": 0,
-                      "value": 0
+                      "value": 88
                     },
                     {
                       "time_seconds": 3.2,
-                      "value": 0
+                      "value": 88
                     },
                     {
                       "time_seconds": 3.34,
-                      "value": 92
+                      "value": 180
                     },
                     {
                       "time_seconds": 3.46,
-                      "value": 92
+                      "value": 180
                     },
                     {
                       "time_seconds": 3.58,
-                      "value": 0
+                      "value": 88
                     },
                     {
                       "time_seconds": 4.8,
-                      "value": 0
+                      "value": 88
                     }
                   ]
                 }
@@ -1981,27 +1981,27 @@
                   "keyframes": [
                     {
                       "time_seconds": 0,
-                      "value": 0
+                      "value": 88
                     },
                     {
                       "time_seconds": 3.2,
-                      "value": 0
+                      "value": 88
                     },
                     {
                       "time_seconds": 3.34,
-                      "value": 92
+                      "value": 180
                     },
                     {
                       "time_seconds": 3.46,
-                      "value": 92
+                      "value": 180
                     },
                     {
                       "time_seconds": 3.58,
-                      "value": 0
+                      "value": 88
                     },
                     {
                       "time_seconds": 4.8,
-                      "value": 0
+                      "value": 88
                     }
                   ]
                 }
@@ -3671,7 +3671,7 @@
       "transform": {
         "translation": [
           120,
-          0
+          88
         ],
         "rotation_degrees": 0,
         "scale": [
@@ -3680,14 +3680,14 @@
         ],
         "pivot": [
           120,
-          0
+          88
         ]
       },
       "rounded_polygon": {
         "corners": [
           {
             "position": [
-              86,
+              55,
               -150
             ],
             "roundness": 0,
@@ -3695,7 +3695,7 @@
           },
           {
             "position": [
-              154,
+              180,
               -150
             ],
             "roundness": 0,
@@ -3703,7 +3703,7 @@
           },
           {
             "position": [
-              154,
+              180,
               88
             ],
             "roundness": 0,
@@ -3711,7 +3711,7 @@
           },
           {
             "position": [
-              86,
+              55,
               88
             ],
             "roundness": 0,
@@ -3761,7 +3761,7 @@
       "transform": {
         "translation": [
           200,
-          0
+          88
         ],
         "rotation_degrees": 0,
         "scale": [
@@ -3770,14 +3770,14 @@
         ],
         "pivot": [
           200,
-          0
+          88
         ]
       },
       "rounded_polygon": {
         "corners": [
           {
             "position": [
-              166,
+              140,
               -150
             ],
             "roundness": 0,
@@ -3785,7 +3785,7 @@
           },
           {
             "position": [
-              234,
+              265,
               -150
             ],
             "roundness": 0,
@@ -3793,7 +3793,7 @@
           },
           {
             "position": [
-              234,
+              265,
               88
             ],
             "roundness": 0,
@@ -3801,7 +3801,7 @@
           },
           {
             "position": [
-              166,
+              140,
               88
             ],
             "roundness": 0,
