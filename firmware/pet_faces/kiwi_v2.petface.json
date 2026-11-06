@@ -18,32 +18,32 @@
         {
           "node": "left-ear",
           "channel": "transform.translation_x",
-          "value": 122.85
+          "value": 129.8481
         },
         {
           "node": "left-ear",
           "channel": "transform.translation_y",
-          "value": 132.47
+          "value": 141.9701
         },
         {
           "node": "left-ear",
           "channel": "transform.rotation_degrees",
-          "value": -64
+          "value": -19
         },
         {
           "node": "right-ear",
           "channel": "transform.translation_x",
-          "value": 198.51
+          "value": 188.0089
         },
         {
           "node": "right-ear",
           "channel": "transform.translation_y",
-          "value": 130.78
+          "value": 145.2817
         },
         {
           "node": "right-ear",
           "channel": "transform.rotation_degrees",
-          "value": 74.5
+          "value": 48.5
         },
         {
           "node": "left-eye",
@@ -98,22 +98,22 @@
         {
           "node": "left-upper-whisker",
           "channel": "transform.rotation_degrees",
-          "value": -13
+          "value": 0
         },
         {
           "node": "left-lower-whisker",
           "channel": "transform.rotation_degrees",
-          "value": -18.5
+          "value": 0
         },
         {
           "node": "right-upper-whisker",
           "channel": "transform.rotation_degrees",
-          "value": 12.5
+          "value": 0
         },
         {
           "node": "right-lower-whisker",
           "channel": "transform.rotation_degrees",
-          "value": 17.5
+          "value": 0
         },
         {
           "node": "left-blush",
@@ -268,22 +268,22 @@
         {
           "node": "left-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 95
+          "value": 88
         },
         {
           "node": "right-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 95
+          "value": 88
         },
         {
           "node": "left-lower-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 180
+          "value": 182
         },
         {
           "node": "right-lower-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 180
+          "value": 182
         }
       ]
     },
@@ -2111,27 +2111,27 @@
                   "keyframes": [
                     {
                       "time_seconds": 0,
-                      "value": 95
+                      "value": 88
                     },
                     {
                       "time_seconds": 3.2,
-                      "value": 95
+                      "value": 88
                     },
                     {
                       "time_seconds": 3.34,
-                      "value": 187
+                      "value": 180
                     },
                     {
                       "time_seconds": 3.46,
-                      "value": 187
+                      "value": 180
                     },
                     {
                       "time_seconds": 3.58,
-                      "value": 95
+                      "value": 88
                     },
                     {
                       "time_seconds": 4.8,
-                      "value": 95
+                      "value": 88
                     }
                   ]
                 }
@@ -2151,27 +2151,27 @@
                   "keyframes": [
                     {
                       "time_seconds": 0,
-                      "value": 95
+                      "value": 88
                     },
                     {
                       "time_seconds": 3.2,
-                      "value": 95
+                      "value": 88
                     },
                     {
                       "time_seconds": 3.34,
-                      "value": 187
+                      "value": 180
                     },
                     {
                       "time_seconds": 3.46,
-                      "value": 187
+                      "value": 180
                     },
                     {
                       "time_seconds": 3.58,
-                      "value": 95
+                      "value": 88
                     },
                     {
                       "time_seconds": 4.8,
-                      "value": 95
+                      "value": 88
                     }
                   ]
                 }
@@ -2199,27 +2199,27 @@
                   "keyframes": [
                     {
                       "time_seconds": 0,
-                      "value": -64
+                      "value": -19
                     },
                     {
                       "time_seconds": 2.6,
-                      "value": -64
+                      "value": -19
                     },
                     {
                       "time_seconds": 2.72,
-                      "value": -67.5
+                      "value": -22.5
                     },
                     {
                       "time_seconds": 2.9,
-                      "value": -63
+                      "value": -18
                     },
                     {
                       "time_seconds": 3.12,
-                      "value": -64
+                      "value": -19
                     },
                     {
                       "time_seconds": 7.4,
-                      "value": -64
+                      "value": -19
                     }
                   ]
                 }
@@ -2239,27 +2239,27 @@
                   "keyframes": [
                     {
                       "time_seconds": 0,
-                      "value": 74.5
+                      "value": 48.5
                     },
                     {
                       "time_seconds": 2.86,
-                      "value": 74.5
+                      "value": 48.5
                     },
                     {
                       "time_seconds": 2.98,
-                      "value": 76.7
+                      "value": 50.7
                     },
                     {
                       "time_seconds": 3.16,
-                      "value": 73.9
+                      "value": 47.9
                     },
                     {
                       "time_seconds": 3.3,
-                      "value": 74.5
+                      "value": 48.5
                     },
                     {
                       "time_seconds": 7.4,
-                      "value": 74.5
+                      "value": 48.5
                     }
                   ]
                 }
