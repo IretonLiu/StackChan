@@ -2651,7 +2651,8 @@
                       "value": 120
                     }
                   ]
-                }
+                },
+                "capture_start": true
               },
               {
                 "node": "left-eye",
@@ -2683,7 +2684,8 @@
                       "value": 1.18
                     }
                   ]
-                }
+                },
+                "capture_start": true
               },
               {
                 "node": "right-eye",
@@ -2715,7 +2717,8 @@
                       "value": 1.18
                     }
                   ]
-                }
+                },
+                "capture_start": true
               }
             ]
           }
@@ -2901,10 +2904,6 @@
                       "value": 88
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 88
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 172
                     },
@@ -2913,7 +2912,9 @@
                       "value": 172
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-eyelid-mask",
@@ -2933,10 +2934,6 @@
                       "value": 88
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 88
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 172
                     },
@@ -2945,7 +2942,9 @@
                       "value": 172
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-eyelid-mask",
@@ -2965,10 +2964,6 @@
                       "value": 5.5
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 5.5
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": -6.5
                     },
@@ -2977,7 +2972,9 @@
                       "value": -6.5
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-eyelid-mask",
@@ -2997,10 +2994,6 @@
                       "value": -5.5
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": -5.5
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 6.5
                     },
@@ -3009,7 +3002,9 @@
                       "value": 6.5
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-lower-eyelid-mask",
@@ -3029,10 +3024,6 @@
                       "value": 182
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 182
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 175.5
                     },
@@ -3041,7 +3032,9 @@
                       "value": 175.5
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-lower-eyelid-mask",
@@ -3061,10 +3054,6 @@
                       "value": -17
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": -17
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": -9
                     },
@@ -3073,7 +3062,9 @@
                       "value": -9
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-lower-eyelid-mask",
@@ -3093,10 +3084,6 @@
                       "value": 182
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 182
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 175.5
                     },
@@ -3105,7 +3092,9 @@
                       "value": 175.5
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-lower-eyelid-mask",
@@ -3125,10 +3114,6 @@
                       "value": 17
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 17
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 9
                     },
@@ -3137,7 +3122,9 @@
                       "value": 9
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-pupil",
@@ -3157,15 +3144,13 @@
                       "value": 1
                     },
                     {
-                      "time_seconds": 0.82,
-                      "value": 1
-                    },
-                    {
                       "time_seconds": 1,
                       "value": 0
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-pupil",
@@ -3185,15 +3170,13 @@
                       "value": 1
                     },
                     {
-                      "time_seconds": 0.82,
-                      "value": 1
-                    },
-                    {
                       "time_seconds": 1,
                       "value": 0
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               }
             ]
           },
@@ -3221,10 +3204,6 @@
                       "value": 129.8481
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 129.8481
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 125.0019
                     },
@@ -3233,7 +3212,9 @@
                       "value": 125.0019
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-ear",
@@ -3253,10 +3234,6 @@
                       "value": 141.9701
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 141.9701
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 139.8347
                     },
@@ -3265,7 +3242,8 @@
                       "value": 139.8347
                     }
                   ]
-                }
+                },
+                "capture_start": true
               },
               {
                 "node": "left-ear",
@@ -3285,10 +3263,6 @@
                       "value": -19
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": -19
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": -87.99776
                     },
@@ -3297,7 +3271,8 @@
                       "value": -87.99776
                     }
                   ]
-                }
+                },
+                "capture_start": true
               },
               {
                 "node": "right-ear",
@@ -3317,10 +3292,6 @@
                       "value": 188.0089
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 188.0089
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 194.5011
                     },
@@ -3329,7 +3300,9 @@
                       "value": 194.5011
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-ear",
@@ -3349,10 +3322,6 @@
                       "value": 145.2817
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 145.2817
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 139.1635
                     },
@@ -3361,7 +3330,8 @@
                       "value": 139.1635
                     }
                   ]
-                }
+                },
+                "capture_start": true
               },
               {
                 "node": "right-ear",
@@ -3381,10 +3351,6 @@
                       "value": 48.5
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 48.5
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 96.83147
                     },
@@ -3393,7 +3359,8 @@
                       "value": 96.83147
                     }
                   ]
-                }
+                },
+                "capture_start": true
               },
               {
                 "node": "left-upper-whisker",
@@ -3413,10 +3380,6 @@
                       "value": 0
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 0
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": -23
                     },
@@ -3425,7 +3388,9 @@
                       "value": -23
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-lower-whisker",
@@ -3445,10 +3410,6 @@
                       "value": 0
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 0
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": -24.5
                     },
@@ -3457,7 +3418,9 @@
                       "value": -24.5
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-upper-whisker",
@@ -3477,10 +3440,6 @@
                       "value": 0
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 0
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 22.5
                     },
@@ -3489,7 +3448,9 @@
                       "value": 22.5
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-lower-whisker",
@@ -3509,10 +3470,6 @@
                       "value": 0
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 0
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 23.5
                     },
@@ -3521,7 +3478,9 @@
                       "value": 23.5
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-upper-whisker",
@@ -3541,10 +3500,6 @@
                       "value": 159.39
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 159.39
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 187.0004
                     },
@@ -3553,7 +3508,9 @@
                       "value": 187.0004
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-lower-whisker",
@@ -3573,10 +3530,6 @@
                       "value": 172.5
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 172.5
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 198.5
                     },
@@ -3585,7 +3538,9 @@
                       "value": 198.5
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-upper-whisker",
@@ -3605,10 +3560,6 @@
                       "value": 156.05
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 156.05
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 181.0045
                     },
@@ -3617,7 +3568,9 @@
                       "value": 181.0045
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-lower-whisker",
@@ -3637,10 +3590,6 @@
                       "value": 168.27
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 168.27
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 196.0037
                     },
@@ -3649,7 +3598,9 @@
                       "value": 196.0037
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               }
             ]
           },
@@ -3677,10 +3628,6 @@
                       "value": 1.18
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 1.18
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 1.05
                     },
@@ -3689,7 +3636,9 @@
                       "value": 1.05
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-ear",
@@ -3709,10 +3658,6 @@
                       "value": 1.18
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 1.18
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 1.05
                     },
@@ -3721,7 +3666,9 @@
                       "value": 1.05
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-ear",
@@ -3741,10 +3688,6 @@
                       "value": 1.18
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 1.18
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 1.05
                     },
@@ -3753,7 +3696,9 @@
                       "value": 1.05
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-ear",
@@ -3773,10 +3718,6 @@
                       "value": 1.18
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 1.18
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 1.05
                     },
@@ -3785,7 +3726,9 @@
                       "value": 1.05
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               }
             ]
           },
@@ -3813,10 +3756,6 @@
                       "value": 120
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 120
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 128.9978
                     },
@@ -3825,7 +3764,8 @@
                       "value": 128.9978
                     }
                   ]
-                }
+                },
+                "capture_start": true
               },
               {
                 "node": "left-eye",
@@ -3845,10 +3785,6 @@
                       "value": 149.6
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 149.6
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 153.4315
                     },
@@ -3857,7 +3793,8 @@
                       "value": 153.4315
                     }
                   ]
-                }
+                },
+                "capture_start": true
               },
               {
                 "node": "right-eye",
@@ -3877,10 +3814,6 @@
                       "value": 149.6
                     },
                     {
-                      "time_seconds": 0.18,
-                      "value": 149.6
-                    },
-                    {
                       "time_seconds": 0.82,
                       "value": 153.4315
                     },
@@ -3889,7 +3822,8 @@
                       "value": 153.4315
                     }
                   ]
-                }
+                },
+                "capture_start": true
               }
             ]
           }
@@ -3956,7 +3890,9 @@
                       "value": 160
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-eye",
@@ -4004,7 +3940,9 @@
                       "value": 117.3
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-eye",
@@ -4052,7 +3990,9 @@
                       "value": 202.7
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               }
             ]
           },
@@ -4080,10 +4020,6 @@
                       "value": 129.8481
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 129.8481
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 129.8481
                     },
@@ -4092,7 +4028,9 @@
                       "value": 129.8481
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-ear",
@@ -4112,10 +4050,6 @@
                       "value": 141.9701
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 141.9701
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 141.9701
                     },
@@ -4124,7 +4058,9 @@
                       "value": 141.9701
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-ear",
@@ -4144,10 +4080,6 @@
                       "value": -19
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": -19
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 0.0
                     },
@@ -4156,7 +4088,9 @@
                       "value": 0.0
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-ear",
@@ -4176,10 +4110,6 @@
                       "value": 188.0089
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 188.0089
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 188.0089
                     },
@@ -4188,7 +4118,9 @@
                       "value": 188.0089
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-ear",
@@ -4208,10 +4140,6 @@
                       "value": 145.2817
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 145.2817
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 145.2817
                     },
@@ -4220,7 +4148,9 @@
                       "value": 145.2817
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-ear",
@@ -4240,10 +4170,6 @@
                       "value": 48.5
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 48.5
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 0.0
                     },
@@ -4252,7 +4178,9 @@
                       "value": 0.0
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-upper-whisker",
@@ -4272,10 +4200,6 @@
                       "value": 0
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 0
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": -28.0
                     },
@@ -4284,7 +4208,9 @@
                       "value": -28.0
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-lower-whisker",
@@ -4304,10 +4230,6 @@
                       "value": 0
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 0
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": -40.0
                     },
@@ -4316,7 +4238,9 @@
                       "value": -40.0
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-upper-whisker",
@@ -4336,10 +4260,6 @@
                       "value": 0
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 0
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 28.0
                     },
@@ -4348,7 +4268,9 @@
                       "value": 28.0
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-lower-whisker",
@@ -4368,10 +4290,6 @@
                       "value": 0
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 0
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 40.0
                     },
@@ -4380,7 +4298,9 @@
                       "value": 40.0
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               }
             ]
           },
@@ -4408,10 +4328,6 @@
                       "value": 1.32
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 1.32
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 0.78
                     },
@@ -4420,7 +4336,9 @@
                       "value": 0.78
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-pupil",
@@ -4440,10 +4358,6 @@
                       "value": 1.32
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 1.32
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 0.78
                     },
@@ -4452,7 +4366,9 @@
                       "value": 0.78
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-eyelid-mask",
@@ -4472,10 +4388,6 @@
                       "value": 1
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 1
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 0.0
                     },
@@ -4484,7 +4396,9 @@
                       "value": 0.0
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-eyelid-mask",
@@ -4504,10 +4418,6 @@
                       "value": 1
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 1
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 0.0
                     },
@@ -4516,7 +4426,9 @@
                       "value": 0.0
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-lower-eyelid-mask",
@@ -4536,10 +4448,6 @@
                       "value": 1
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 1
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 0.0
                     },
@@ -4548,7 +4456,9 @@
                       "value": 0.0
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-lower-eyelid-mask",
@@ -4568,10 +4478,6 @@
                       "value": 1
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 1
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 0.0
                     },
@@ -4580,7 +4486,9 @@
                       "value": 0.0
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-pupil",
@@ -4600,10 +4508,6 @@
                       "value": 1
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 1
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 1.55
                     },
@@ -4612,7 +4516,9 @@
                       "value": 1.55
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-pupil",
@@ -4632,10 +4538,6 @@
                       "value": 1
                     },
                     {
-                      "time_seconds": 0.12,
-                      "value": 1
-                    },
-                    {
                       "time_seconds": 0.68,
                       "value": 1.55
                     },
@@ -4644,7 +4546,9 @@
                       "value": 1.55
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               }
             ]
           }

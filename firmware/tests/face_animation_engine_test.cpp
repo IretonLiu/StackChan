@@ -102,6 +102,35 @@ void testSchemaEventsSelectHighestPriorityAndLatch()
     assert(runtime.active_goal == &goals[2]);
 }
 
+void testCaptureStartUsesTheLivePoseValue()
+{
+    const FacePoseTargetDefinition idle_targets[] = {{0, FacePoseChannel::TransformScaleY, 0, 1.0f, response()}};
+    const FacePoseTargetDefinition wake_targets[] = {{0, FacePoseChannel::TransformScaleY, 0, 2.0f, response()}};
+    const FacePoseDefinition poses[] = {{"idle", idle_targets, 1}, {"wake", wake_targets, 1}};
+    const FaceMotionKeyframe frames[] = {{0.0f, 0.0f}, {1.0f, 2.0f}};
+    const FaceMotionTrackDefinition tracks[] = {
+        {0, FacePoseChannel::TransformScaleY, 0, 0, response(), FaceMotionSource::Keyframes, frames, 2,
+         MotionEasing::Linear, 0.0f, 0.0f, 1.0f, 0.0f, true, true},
+    };
+    const FaceMotionProgramDefinition programs[] = {{"wake", tracks, 1, 1.0f, false, 0}};
+    const FaceAnimationGoalDefinition goals[] = {
+        {"idle", "idle", kNoFaceAnimationEvent, 0, 0, nullptr, 0},
+        {"wake", "wake", faceAnimationEventMask(FaceAnimationEvent::Wake), 10, 0, programs, 1},
+    };
+    const FacePresetDefinition preset{"test", {}, nullptr, 0, poses, 2, goals, 2, "idle"};
+    FacePresetEvaluation evaluation = base();
+    FaceAnimationRuntime runtime;
+    runtime.pose.response_function = snap;
+
+    assert(initializeFaceAnimation(preset, evaluation, runtime));
+    assert(advanceFaceAnimation(preset, 0.0f, evaluation, runtime));
+    assert(dispatchFaceAnimation(preset, FaceAnimationEvent::Wake, evaluation, runtime));
+    assert(advanceFaceAnimation(preset, 0.0f, evaluation, runtime));
+    assert(std::fabs(evaluation.nodes[0].transform.scale.y - 1.0f) < 0.0001f);
+    assert(advanceFaceAnimation(preset, 0.5f, evaluation, runtime));
+    assert(std::fabs(evaluation.nodes[0].transform.scale.y - 1.5f) < 0.0001f);
+}
+
 void testProceduralSourceUsesTheSameChannelPath()
 {
     const FacePoseTargetDefinition targets[] = {{0, FacePoseChannel::TransformScaleY, 0, 1.0f, response()}};
@@ -128,6 +157,7 @@ int main()
 {
     testCompiledTrackAndEventExpiry();
     testSchemaEventsSelectHighestPriorityAndLatch();
+    testCaptureStartUsesTheLivePoseValue();
     testProceduralSourceUsesTheSameChannelPath();
     return 0;
 }

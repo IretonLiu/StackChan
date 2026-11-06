@@ -292,7 +292,7 @@ def parse_animations(value, nodes, poses, where):
         fail(where + ".goals", f"must contain 1..{MAX_ANIMATION_GOALS} goals")
     node_indices = {node["id"]: index for index, node in enumerate(nodes)}
     pose_channels = {
-        pose["id"]: {(target["node_index"], target["enum_name"], target["element"]) for target in pose["targets"]}
+        pose["id"]: {(target["node_index"], target["enum_name"], target["element"]): target for target in pose["targets"]}
         for pose in poses
     }
     parsed, seen = [], set()
@@ -361,7 +361,7 @@ def parse_animations(value, nodes, poses, where):
             for track_index, raw_track in enumerate(tracks):
                 track_where = f"{program_where}.tracks[{track_index}]"
                 raw_track = obj(raw_track, track_where)
-                require_keys(raw_track, {"node", "channel", "element", "priority", "response", "source"}, track_where)
+                require_keys(raw_track, {"node", "channel", "element", "priority", "capture_start", "linked_terminal", "response", "source"}, track_where)
                 node_id = raw_track.get("node")
                 if not isinstance(node_id, str) or node_id not in node_indices:
                     fail(track_where + ".node", "must name a scene node")
@@ -389,6 +389,10 @@ def parse_animations(value, nodes, poses, where):
                 track_priority = raw_track.get("priority", 0)
                 if isinstance(track_priority, bool) or not isinstance(track_priority, int) or not 0 <= track_priority <= 255:
                     fail(track_where + ".priority", "must be an integer from 0 to 255")
+                capture_start = raw_track.get("capture_start", False)
+                linked_terminal = raw_track.get("linked_terminal", False)
+                if not isinstance(capture_start, bool) or not isinstance(linked_terminal, bool):
+                    fail(track_where, "capture_start and linked_terminal must be booleans")
                 source = obj(raw_track.get("source"), track_where + ".source")
                 source_kind = source.get("kind")
                 if source_kind == "keyframes":
@@ -412,6 +416,13 @@ def parse_animations(value, nodes, poses, where):
                     easing = source.get("easing", "linear")
                     if easing not in ("linear", "smoothstep"):
                         fail(track_where + ".source.easing", "must be linear or smoothstep")
+                    if (capture_start or linked_terminal) and loop:
+                        fail(track_where, "capture_start and linked_terminal require a non-looping program")
+                    if linked_terminal:
+                        if parsed_keyframes[-1][0] != duration:
+                            fail(track_where + ".source.keyframes", "linked terminal key must end at program duration")
+                        if parsed_keyframes[-1][1] != pose_channels[pose_id][channel_key]["value"]:
+                            fail(track_where + ".source.keyframes", "linked terminal key must equal the pose target")
                     parsed_source = {"kind": "keyframes", "keyframes": parsed_keyframes, "easing": easing}
                 elif source_kind == "sine":
                     require_keys(source, {"kind", "center", "amplitude", "period_seconds", "phase_radians"}, track_where + ".source")
@@ -424,8 +435,12 @@ def parse_animations(value, nodes, poses, where):
                     parsed_source = {"kind": "sine", "center": center, "amplitude": amplitude, "period_seconds": period, "phase_radians": phase}
                 else:
                     fail(track_where + ".source.kind", "must be keyframes or sine")
+                if source_kind == "sine" and (capture_start or linked_terminal):
+                    fail(track_where, "capture_start and linked_terminal require a keyframe source")
                 parsed_tracks.append({"node_index": node_index, "enum_name": enum_name, "element": element,
-                                      "priority": track_priority, "response": parse_response(raw_track.get("response"), track_where + ".response"),
+                                      "priority": track_priority, "capture_start": capture_start,
+                                      "linked_terminal": linked_terminal,
+                                      "response": parse_response(raw_track.get("response"), track_where + ".response"),
                                       "source": parsed_source})
             parsed_programs.append({"id": program_id, "duration_seconds": duration, "loop": loop,
                                     "priority": priority, "tracks": parsed_tracks})
@@ -542,10 +557,11 @@ def emit(scenes, output, contract):
                     if source["kind"] == "keyframes":
                         keyframes = f"{program_name}_track_{track_index}_keyframes"
                         source_text = (f"FaceMotionSource::Keyframes, {keyframes}, {len(source['keyframes'])}, "
-                                       f"MotionEasing::{source['easing'].capitalize()}, 0.0f, 0.0f, 1.0f, 0.0f")
+                                       f"MotionEasing::{source['easing'].capitalize()}, 0.0f, 0.0f, 1.0f, 0.0f, "
+                                       f"{str(track['capture_start']).lower()}, {str(track['linked_terminal']).lower()}")
                     else:
                         source_text = (f"FaceMotionSource::Sine, nullptr, 0, MotionEasing::Linear, {f(source['center'])}, "
-                                       f"{f(source['amplitude'])}, {f(source['period_seconds'])}, {f(source['phase_radians'])}")
+                                       f"{f(source['amplitude'])}, {f(source['period_seconds'])}, {f(source['phase_radians'])}, false, false")
                     lines.append("    {" + str(track["node_index"]) + ", FacePoseChannel::" + track["enum_name"] + ", " +
                                  str(track["element"]) + ", " + str(track["priority"]) + ", {" +
                                  f(response["frequency_hz"]) + ", " + f(response["damping_ratio"]) + ", " +

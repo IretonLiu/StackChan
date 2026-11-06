@@ -37,6 +37,11 @@ struct FaceMotionTrackDefinition {
     float amplitude      = 0.0f;
     float period_seconds = 1.0f;
     float phase_radians  = 0.0f;
+    // Transition tracks sample their first key from the live evaluated face
+    // when their goal activates; loops retain authored starts.
+    bool capture_start    = false;
+    // Editor/compiler invariant: the terminal key is the selected pose value.
+    bool linked_terminal  = false;
 };
 
 struct FaceMotionProgramDefinition {
@@ -63,6 +68,8 @@ struct FaceAnimationGoalDefinition {
 struct FaceAnimationRuntime {
     FacePoseRuntime pose{};
     std::array<FacePoseRuntimeTarget, kMaxFacePoseTargets> pose_baseline{};
+    // Fixed, allocation-free captured starts for every possible active track.
+    std::array<std::array<float, kMaxFaceMotionTracks>, kMaxFaceMotionPrograms> captured_starts{};
     const FaceAnimationGoalDefinition* active_goal  = nullptr;
     const FaceAnimationGoalDefinition* default_goal = nullptr;
     uint32_t elapsed_ms                             = 0;
