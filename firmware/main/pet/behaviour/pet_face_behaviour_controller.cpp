@@ -20,9 +20,7 @@ void PetFaceBehaviourController::initialize(uint32_t now_ms)
     state_               = PetFaceBehaviourState::Awake;
     last_interaction_ms_ = now_ms;
     happy_until_ms_      = 0;
-    wake_until_ms_       = 0;
     saved_brightness_    = 0;
-    happy_pending_       = false;
     happy_return_armed_  = false;
     brightness_overridden_ = false;
 }
@@ -34,18 +32,7 @@ PetFaceBehaviourOutput PetFaceBehaviourController::handle(PetFaceInput input, ui
     // not select an expression itself (for example, a head press before a stroke).
     last_interaction_ms_ = now_ms;
 
-    if (state_ == PetFaceBehaviourState::Sleepy) {
-        PetFaceBehaviourOutput output = beginWake(now_ms);
-        if (input == PetFaceInput::HeadStroke) happy_pending_ = true;
-        return output;
-    }
-
-    if (state_ == PetFaceBehaviourState::Waking) {
-        // Do not skip the visible wake sequence. A stroke selects Happy when it
-        // finishes, preserving both the wake acknowledgement and pet response.
-        if (input == PetFaceInput::HeadStroke) happy_pending_ = true;
-        return {};
-    }
+    if (state_ == PetFaceBehaviourState::Sleepy) return beginWake(now_ms);
 
     switch (input) {
         case PetFaceInput::ScreenTap:
@@ -74,16 +61,6 @@ PetFaceBehaviourOutput PetFaceBehaviourController::handle(PetFaceInput input, ui
 
 PetFaceBehaviourOutput PetFaceBehaviourController::advance(uint32_t now_ms, uint8_t current_brightness)
 {
-    if (state_ == PetFaceBehaviourState::Waking && elapsed(now_ms, wake_until_ms_)) {
-        if (happy_pending_) {
-            state_         = PetFaceBehaviourState::Happy;
-            happy_pending_ = false;
-            return animation(PetFaceAnimationCommand::HeadStroke);
-        }
-        state_ = PetFaceBehaviourState::Awake;
-        return animation(PetFaceAnimationCommand::WakeComplete);
-    }
-
     if (state_ == PetFaceBehaviourState::Happy && happy_return_armed_ && elapsed(now_ms, happy_until_ms_)) {
         state_              = PetFaceBehaviourState::Awake;
         happy_return_armed_ = false;
@@ -104,8 +81,9 @@ PetFaceBehaviourOutput PetFaceBehaviourController::advance(uint32_t now_ms, uint
 
 PetFaceBehaviourOutput PetFaceBehaviourController::beginWake(uint32_t now_ms)
 {
-    state_         = PetFaceBehaviourState::Waking;
-    wake_until_ms_ = now_ms + kWakeDurationMs;
+    // The generated face goal owns its duration and generic return to Idle.
+    // Behaviour only restores brightness and returns to the awake policy state.
+    state_ = PetFaceBehaviourState::Awake;
     PetFaceBehaviourOutput output = animation(PetFaceAnimationCommand::Wake);
     output.brightness_changed     = true;
     output.brightness             = saved_brightness_;

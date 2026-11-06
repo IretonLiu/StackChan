@@ -304,6 +304,66 @@
           "node": "right-lower-whisker",
           "channel": "transform.translation_y",
           "value": 168.27
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.scale_x",
+          "value": 1.32
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.scale_y",
+          "value": 1
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.scale_x",
+          "value": 1.32
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.scale_y",
+          "value": 1
+        },
+        {
+          "node": "left-eyelid-mask",
+          "channel": "style.opacity",
+          "value": 1.0
+        },
+        {
+          "node": "left-eyelid-mask",
+          "channel": "transform.rotation_degrees",
+          "value": 5.5
+        },
+        {
+          "node": "right-eyelid-mask",
+          "channel": "style.opacity",
+          "value": 1.0
+        },
+        {
+          "node": "right-eyelid-mask",
+          "channel": "transform.rotation_degrees",
+          "value": -5.5
+        },
+        {
+          "node": "left-lower-eyelid-mask",
+          "channel": "style.opacity",
+          "value": 1.0
+        },
+        {
+          "node": "left-lower-eyelid-mask",
+          "channel": "transform.rotation_degrees",
+          "value": -17
+        },
+        {
+          "node": "right-lower-eyelid-mask",
+          "channel": "style.opacity",
+          "value": 1.0
+        },
+        {
+          "node": "right-lower-eyelid-mask",
+          "channel": "transform.rotation_degrees",
+          "value": 17
         }
       ]
     },
@@ -2536,8 +2596,7 @@
         "id": "alert",
         "pose": "alert",
         "events": [
-          "screen-tap",
-          "wake-complete"
+          "screen-tap"
         ],
         "priority": 10,
         "duration_ms": 750,
@@ -3843,7 +3902,7 @@
           "wake"
         ],
         "priority": 40,
-        "duration_ms": 0,
+        "duration_ms": 800,
         "programs": [
           {
             "id": "wake-shake",

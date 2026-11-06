@@ -45,8 +45,6 @@ pet::preset::FaceAnimationEvent animationEvent(pet::behaviour::PetFaceAnimationC
             return Event::Wake;
         case Command::HappyComplete:
             return Event::HappyComplete;
-        case Command::WakeComplete:
-            return Event::WakeComplete;
         case Command::None:
             return Event::None;
     }

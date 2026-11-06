@@ -42,10 +42,9 @@ void testSleepAndWakeRestoreBrightness()
     const auto waking = controller.handle(PetFaceInput::ScreenTap, PetFaceBehaviourController::kSleepAfterMs + 1, 40);
     assert(waking.animation == PetFaceAnimationCommand::Wake);
     assert(waking.brightness_changed && waking.brightness == 81);
-    assert(controller.state() == PetFaceBehaviourState::Waking);
-    assert(controller.advance(PetFaceBehaviourController::kSleepAfterMs + 801, 81).animation ==
-           PetFaceAnimationCommand::WakeComplete);
     assert(controller.state() == PetFaceBehaviourState::Awake);
+    assert(controller.advance(PetFaceBehaviourController::kSleepAfterMs + 801, 81).animation ==
+           PetFaceAnimationCommand::None);
 }
 
 void testShutdownRestoresOnlyAnActiveSleepOverride()
@@ -60,16 +59,14 @@ void testShutdownRestoresOnlyAnActiveSleepOverride()
     assert(!controller.shutdown().brightness_changed);
 }
 
-void testStrokeDuringWakeWaitsForWakeSequence()
+void testWakeAnimationDoesNotBlockTheNextInteraction()
 {
     PetFaceBehaviourController controller;
     controller.initialize(0);
     static_cast<void>(controller.advance(PetFaceBehaviourController::kSleepAfterMs, 70));
     const uint32_t wake_started = PetFaceBehaviourController::kSleepAfterMs + 1;
-    static_cast<void>(controller.handle(PetFaceInput::HeadPress, wake_started, 35));
-    assert(controller.handle(PetFaceInput::HeadStroke, wake_started + 100, 35).animation ==
-           PetFaceAnimationCommand::None);
-    assert(controller.advance(wake_started + PetFaceBehaviourController::kWakeDurationMs, 70).animation ==
+    assert(controller.handle(PetFaceInput::HeadPress, wake_started, 35).animation == PetFaceAnimationCommand::Wake);
+    assert(controller.handle(PetFaceInput::HeadStroke, wake_started + 100, 70).animation ==
            PetFaceAnimationCommand::HeadStroke);
     assert(controller.state() == PetFaceBehaviourState::Happy);
 }
@@ -82,6 +79,6 @@ int main()
     testStrokeAndReleaseKeepHappyForThreeSeconds();
     testSleepAndWakeRestoreBrightness();
     testShutdownRestoresOnlyAnActiveSleepOverride();
-    testStrokeDuringWakeWaitsForWakeSequence();
+    testWakeAnimationDoesNotBlockTheNextInteraction();
     return 0;
 }
