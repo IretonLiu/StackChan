@@ -669,6 +669,26 @@
           "node": "right-lower-eyelid-mask",
           "channel": "transform.translation_y",
           "value": 182
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.scale_x",
+          "value": 0.78
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.scale_y",
+          "value": 1.55
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.scale_x",
+          "value": 0.78
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.scale_y",
+          "value": 1.55
         }
       ]
     },
@@ -1029,6 +1049,26 @@
           "node": "right-lower-whisker",
           "channel": "transform.translation_y",
           "value": 168.27
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.scale_x",
+          "value": 0.78
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.scale_y",
+          "value": 1.55
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.scale_x",
+          "value": 0.78
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.scale_y",
+          "value": 1.55
         }
       ]
     },
