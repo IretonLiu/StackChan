@@ -133,6 +133,38 @@ void testCaptureStartUsesTheLivePoseValue()
     assert(std::fabs(evaluation.nodes[0].transform.scale.y - 1.5f) < 0.0001f);
 }
 
+void testGuardBlendsChannelsDroppedByTheDestinationPose()
+{
+    const FacePoseTargetDefinition idle_targets[] = {{0, FacePoseChannel::TransformScaleY, 0, 2.0f, response()}};
+    const FacePoseTargetDefinition wake_targets[] = {{0, FacePoseChannel::TransformScaleX, 0, 1.5f, response()}};
+    const FacePoseDefinition poses[] = {{"idle", idle_targets, 1}, {"wake", wake_targets, 1}};
+    const FaceAnimationGoalDefinition goals[] = {
+        {"idle", "idle", kNoFaceAnimationEvent, 0, 0, nullptr, 0},
+        {"wake", "wake", faceAnimationEventMask(FaceAnimationEvent::Wake), 10, 0, nullptr, 0},
+    };
+    const FacePresetDefinition preset{"test", {}, nullptr, 0, poses, 2, goals, 2, "idle"};
+    FacePresetEvaluation evaluation = base();
+    FaceAnimationRuntime runtime;
+    runtime.pose.response_function = snap;
+
+    assert(initializeFaceAnimation(preset, evaluation, runtime));
+    assert(advanceFaceAnimation(preset, 0.001f, evaluation, runtime));
+    assert(std::fabs(evaluation.nodes[0].transform.scale.y - 2.0f) < 0.0001f);
+    assert(dispatchFaceAnimation(preset, FaceAnimationEvent::Wake, evaluation, runtime));
+
+    // The app evaluator supplies authored base values each frame. The dropped
+    // scale-Y channel must still hand off from the visible idle value.
+    evaluation = base();
+    assert(advanceFaceAnimation(preset, 0.0f, evaluation, runtime));
+    assert(std::fabs(evaluation.nodes[0].transform.scale.y - 2.0f) < 0.0001f);
+    evaluation = base();
+    assert(advanceFaceAnimation(preset, 0.06f, evaluation, runtime));
+    assert(std::fabs(evaluation.nodes[0].transform.scale.y - 1.5f) < 0.0001f);
+    evaluation = base();
+    assert(advanceFaceAnimation(preset, 0.06f, evaluation, runtime));
+    assert(std::fabs(evaluation.nodes[0].transform.scale.y - 1.0f) < 0.0001f);
+}
+
 void testProceduralSourceUsesTheSameChannelPath()
 {
     const FacePoseTargetDefinition targets[] = {{0, FacePoseChannel::TransformScaleY, 0, 1.0f, response()}};
@@ -160,6 +192,7 @@ int main()
     testCompiledTrackAndEventExpiry();
     testSchemaEventsSelectHighestPriorityAndLatch();
     testCaptureStartUsesTheLivePoseValue();
+    testGuardBlendsChannelsDroppedByTheDestinationPose();
     testProceduralSourceUsesTheSameChannelPath();
     return 0;
 }

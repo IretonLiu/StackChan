@@ -102,6 +102,16 @@ class FacePresetCompilerTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, name)
                 self.assertIn(expected, result.stderr, name)
 
+    def test_legacy_waking_goal_returns_through_the_generic_duration(self):
+        scene = json.loads(VALID.read_text())
+        waking = next(goal for goal in scene["animations"]["goals"] if goal["id"] == "waking")
+        self.assertEqual(waking["duration_ms"], 800)
+        self.assertEqual(max(program["duration_seconds"] for program in waking["programs"] if not program["loop"]),
+                         0.8)
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.compile(VALID, Path(directory) / "out.h")
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_schema_events_compile_to_their_generated_masks(self):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)

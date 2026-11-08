@@ -37,6 +37,7 @@ enum class PetFaceBehaviourState : uint8_t {
     Awake,
     Happy,
     Sleepy,
+    Waking,
 };
 
 /**
@@ -50,6 +51,7 @@ class PetFaceBehaviourController {
 public:
     static constexpr uint32_t kSleepAfterMs = 120000;
     static constexpr uint32_t kHappyHoldMs  = 3000;
+    static constexpr uint32_t kWakeDurationMs = 800;
 
     void initialize(uint32_t now_ms);
     [[nodiscard]] PetFaceBehaviourOutput handle(PetFaceInput input, uint32_t now_ms,
@@ -62,14 +64,17 @@ public:
     [[nodiscard]] PetFaceBehaviourState state() const { return state_; }
 
 private:
-    [[nodiscard]] PetFaceBehaviourOutput beginWake(uint32_t now_ms);
+    [[nodiscard]] PetFaceBehaviourOutput beginWake(uint32_t now_ms, PetFaceInput input);
     [[nodiscard]] static bool elapsed(uint32_t now_ms, uint32_t deadline_ms);
 
     PetFaceBehaviourState state_ = PetFaceBehaviourState::Awake;
     uint32_t last_interaction_ms_ = 0;
     uint32_t happy_until_ms_      = 0;
+    uint32_t wake_until_ms_       = 0;
     uint8_t saved_brightness_     = 0;
     bool happy_return_armed_      = false;
+    bool pending_happy_           = false;
+    bool pending_happy_release_   = false;
     bool brightness_overridden_   = false;
 };
 

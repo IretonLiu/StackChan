@@ -46,14 +46,43 @@ bool validGoal(const FaceAnimationGoalDefinition& goal)
 bool activateGoal(const FaceAnimationGoalDefinition& goal, const FacePresetDefinition& preset,
                   const FacePresetEvaluation& current, FaceAnimationRuntime& runtime)
 {
-    if (!validGoal(goal) || !selectFacePose(preset, goal.pose_id, current, runtime.pose)) return false;
-    runtime.active_goal                    = &goal;
-    runtime.elapsed_ms                     = 0;
-    runtime.transition_guard_elapsed_ms    = 0;
-    runtime.transition_guard_active        = true;
+    if (!validGoal(goal)) return false;
+
+    // Preserve outgoing-only channels as well as destination channels. The
+    // evaluator resets every frame to authored base values, so omitting this
+    // union would make a channel dropped by the next pose visibly snap.
+    runtime.transition_guard_count = 0;
+    for (uint8_t index = 0; index < runtime.pose.target_count; ++index) {
+        if (runtime.transition_guard_count == kMaxFaceTransitionGuardChannels) return false;
+        const FacePoseRuntimeTarget& target = runtime.pose.targets[index];
+        runtime.transition_guard_channels[runtime.transition_guard_count++] = {
+            target.node_index, target.channel, target.element_index};
+    }
+    if (!selectFacePose(preset, goal.pose_id, current, runtime.pose)) return false;
     for (uint8_t index = 0; index < runtime.pose.target_count; ++index) {
         const FacePoseRuntimeTarget& target = runtime.pose.targets[index];
-        if (!readFacePoseChannel(current, target.node_index, target.channel, target.element_index,
+        bool present = false;
+        for (uint8_t guard_index = 0; guard_index < runtime.transition_guard_count; ++guard_index) {
+            const FacePoseChannelReference& guard = runtime.transition_guard_channels[guard_index];
+            if (guard.node_index == target.node_index && guard.channel == target.channel &&
+                guard.element_index == target.element_index) {
+                present = true;
+                break;
+            }
+        }
+        if (!present) {
+            if (runtime.transition_guard_count == kMaxFaceTransitionGuardChannels) return false;
+            runtime.transition_guard_channels[runtime.transition_guard_count++] = {
+                target.node_index, target.channel, target.element_index};
+        }
+    }
+    runtime.active_goal                 = &goal;
+    runtime.elapsed_ms                  = 0;
+    runtime.transition_guard_elapsed_ms = 0;
+    runtime.transition_guard_active     = true;
+    for (uint8_t index = 0; index < runtime.transition_guard_count; ++index) {
+        const FacePoseChannelReference& channel = runtime.transition_guard_channels[index];
+        if (!readFacePoseChannel(current, channel.node_index, channel.channel, channel.element_index,
                                  runtime.transition_guard_starts[index]))
             return false;
     }
@@ -252,8 +281,8 @@ bool advanceFaceAnimation(const FacePresetDefinition& preset, float delta_second
         const float progress = static_cast<float>(runtime.transition_guard_elapsed_ms) /
                                static_cast<float>(kFaceTransitionGuardDurationMs);
         const float eased = progress <= 0.0f ? 0.0f : (progress >= 1.0f ? 1.0f : smoothstep(progress));
-        if (!blendFacePoseOutputs(runtime.pose, runtime.transition_guard_starts.data(), runtime.pose.target_count,
-                                  eased, evaluation, &guard_changed))
+        if (!blendFacePoseOutputs(runtime.transition_guard_channels.data(), runtime.transition_guard_starts.data(),
+                                  runtime.transition_guard_count, eased, evaluation, &guard_changed))
             return false;
         if (progress >= 1.0f) runtime.transition_guard_active = false;
     }

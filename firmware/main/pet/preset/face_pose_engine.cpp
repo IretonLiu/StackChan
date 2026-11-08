@@ -340,12 +340,11 @@ bool advanceFacePose(FacePoseRuntime& runtime, float delta_seconds, FacePresetEv
     return !degraded;
 }
 
-bool blendFacePoseOutputs(const FacePoseRuntime& runtime, const float* captured_values, uint8_t captured_count,
-                          float amount, FacePresetEvaluation& evaluation, bool* changed)
+bool blendFacePoseOutputs(const FacePoseChannelReference* channels, const float* captured_values,
+                          uint8_t channel_count, float amount, FacePresetEvaluation& evaluation, bool* changed)
 {
     if (changed != nullptr) *changed = false;
-    if (captured_values == nullptr || captured_count != runtime.target_count ||
-        captured_count > kMaxFacePoseTargets || !finite(amount))
+    if (channels == nullptr || captured_values == nullptr || channel_count > 2 * kMaxFacePoseTargets || !finite(amount))
         return false;
     amount = amount <= 0.0f ? 0.0f : (amount >= 1.0f ? 1.0f : amount);
 
@@ -353,13 +352,13 @@ bool blendFacePoseOutputs(const FacePoseRuntime& runtime, const float* captured_
         float* location = nullptr;
         float original  = 0.0f;
     };
-    std::array<SavedField, kMaxFacePoseTargets> saved{};
+    std::array<SavedField, 2 * kMaxFacePoseTargets> saved{};
     bool output_changed = false;
-    for (uint8_t index = 0; index < captured_count; ++index) {
-        const FacePoseRuntimeTarget& target = runtime.targets[index];
-        float* destination                  = nullptr;
+    for (uint8_t index = 0; index < channel_count; ++index) {
+        const FacePoseChannelReference& channel = channels[index];
+        float* destination                       = nullptr;
         MotionResponseRange range;
-        if (!locateChannel(evaluation, target.node_index, target.channel, target.element_index, destination, range) ||
+        if (!locateChannel(evaluation, channel.node_index, channel.channel, channel.element_index, destination, range) ||
             !contains(range, captured_values[index]) || !contains(range, *destination))
             return false;
         saved[index] = {destination, *destination};
@@ -372,7 +371,7 @@ bool blendFacePoseOutputs(const FacePoseRuntime& runtime, const float* captured_
         if (changed != nullptr) *changed = output_changed;
         return true;
     }
-    for (uint8_t index = captured_count; index > 0; --index) {
+    for (uint8_t index = channel_count; index > 0; --index) {
         *saved[index - 1].location = saved[index - 1].original;
     }
     return false;
