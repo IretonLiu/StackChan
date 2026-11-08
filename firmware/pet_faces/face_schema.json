@@ -1,9 +1,9 @@
 {
   "version": 1,
   "limits": {
-    "max_nodes": 16,
+    "max_nodes": 18,
     "max_poses": 8,
-    "max_pose_targets": 32,
+    "max_pose_targets": 72,
     "max_animation_goals": 8,
     "max_animation_events": 32,
     "max_motion_programs": 8,

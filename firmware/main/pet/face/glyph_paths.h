@@ -27,19 +27,24 @@ struct PathCommand {
 
 struct PathStyle {
     Color color{};
-    float opacity = 1.0f;
+    float opacity      = 1.0f;
     float stroke_width = 0.0f;
-    bool fill = false;
-    bool stroke = false;
+    bool fill          = false;
+    bool stroke        = false;
 };
 
 constexpr size_t kMaxPathCommands = 12;
-constexpr size_t kMaxFacePaths = 16;
+constexpr size_t kMaxFacePaths    = 18;
 
 struct FacePath {
     PathStyle style{};
     std::array<PathCommand, kMaxPathCommands> commands{};
     uint8_t command_count = 0;
+    // Render after normal paths through their combined coverage. This makes a
+    // large, translated eyelid rectangle safe at the contour of the face.
+    bool masked_occluder = false;
+    // Painter order; ties retain authored node order.
+    int16_t layer = 0;
 };
 
 struct FaceDrawing {

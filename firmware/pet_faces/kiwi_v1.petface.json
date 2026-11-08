@@ -680,7 +680,7 @@
           "wake"
         ],
         "priority": 40,
-        "duration_ms": 0,
+        "duration_ms": 800,
         "programs": [
           {
             "id": "wake-shake",
@@ -734,7 +734,9 @@
                       "value": 160
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "left-eye",
@@ -782,7 +784,9 @@
                       "value": 130
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               },
               {
                 "node": "right-eye",
@@ -830,7 +834,9 @@
                       "value": 190
                     }
                   ]
-                }
+                },
+                "capture_start": true,
+                "linked_terminal": true
               }
             ]
           }

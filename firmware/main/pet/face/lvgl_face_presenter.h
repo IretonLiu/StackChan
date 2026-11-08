@@ -18,9 +18,13 @@ typedef struct _lv_obj_t lv_obj_t;
 namespace pet::face {
 
 struct LvglFacePresentationMetrics {
-    uint32_t renders       = 0;
-    uint32_t render_us     = 0;
-    uint32_t max_render_us       = 0;
+    uint32_t renders              = 0;
+    uint32_t render_us            = 0;
+    uint32_t max_render_us        = 0;
+    uint32_t clear_us             = 0;
+    uint32_t ink_us               = 0;
+    uint32_t coverage_us          = 0;
+    uint32_t occluder_us          = 0;
     uint32_t min_stack_free_bytes = 0;
 };
 
@@ -33,9 +37,10 @@ struct LvglFacePresentationMetrics {
  */
 class LvglFacePresenter {
 public:
-    // Align to the configured LVGL refresh period. Faster timer periods did
-    // not increase observed presentation throughput on the ILI9342 path.
-    static constexpr uint32_t kPresentationIntervalMs = 33;
+    // Sample faster than the 30 Hz simulation. The mailbox coalesces stale
+    // drawings, while the shorter timer avoids dropping fresh blink frames
+    // when a partial vector redraw completes early.
+    static constexpr uint32_t kPresentationIntervalMs = 16;
 
     LvglFacePresenter(lv_obj_t* parent, FaceDrawingMailbox& mailbox);
     ~LvglFacePresenter();
@@ -48,7 +53,7 @@ public:
 private:
     static void onTimer(lv_timer_t* timer);
     void presentLatest();
-    void recordRender(uint32_t elapsed_us, uint32_t stack_free_bytes);
+    void recordRender(uint32_t elapsed_us, uint32_t stack_free_bytes, LvglFaceRenderStageMetrics stage_metrics);
 
     FaceDrawingMailbox& mailbox_;
     LvglFaceRenderer renderer_;
@@ -56,6 +61,10 @@ private:
     std::atomic_uint32_t renders_{0};
     std::atomic_uint32_t render_us_{0};
     std::atomic_uint32_t max_render_us_{0};
+    std::atomic_uint32_t clear_us_{0};
+    std::atomic_uint32_t ink_us_{0};
+    std::atomic_uint32_t coverage_us_{0};
+    std::atomic_uint32_t occluder_us_{0};
     std::atomic_uint32_t min_stack_free_bytes_{std::numeric_limits<uint32_t>::max()};
 };
 

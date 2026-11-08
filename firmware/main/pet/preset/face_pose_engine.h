@@ -39,6 +39,13 @@ struct FacePoseRuntimeTarget {
     MotionResponseState state{};
 };
 
+/** Lightweight address for a scalar channel in an evaluated face. */
+struct FacePoseChannelReference {
+    uint8_t node_index      = 0;
+    FacePoseChannel channel = FacePoseChannel::TransformTranslationX;
+    uint8_t element_index   = 0;
+};
+
 /**
  * Caller-owned current state for the selected pose. No heap allocation or
  * runtime parsing is used. Set `response_function` to replace spring dynamics.
@@ -56,6 +63,10 @@ struct FacePoseRuntime {
 [[nodiscard]] bool selectFacePose(const FacePresetDefinition& preset, std::string_view pose_id,
                                   const FacePresetEvaluation& base, FacePoseRuntime& runtime);
 
+/** Reads a validated scalar channel from the current rendered evaluation. */
+[[nodiscard]] bool readFacePoseChannel(const FacePresetEvaluation& evaluation, uint8_t node_index,
+                                       FacePoseChannel channel, uint8_t element_index, float& value);
+
 /**
  * Advances all selected targets and writes them to `evaluation`.
  *
@@ -67,5 +78,13 @@ struct FacePoseRuntime {
  */
 [[nodiscard]] bool advanceFacePose(FacePoseRuntime& runtime, float delta_seconds, FacePresetEvaluation& evaluation,
                                    bool* changed = nullptr);
+
+/**
+ * Blends currently evaluated pose channels from `captured_values` toward their
+ * authored result. The operation is geometry-validated and allocation-free.
+ */
+[[nodiscard]] bool blendFacePoseOutputs(const FacePoseChannelReference* channels, const float* captured_values,
+                                        uint8_t channel_count, float amount,
+                                        FacePresetEvaluation& evaluation, bool* changed = nullptr);
 
 }  // namespace pet::preset

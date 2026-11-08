@@ -7,18 +7,25 @@
 
 #include <lvgl.h>
 
+#include <cstdint>
+
 namespace pet::face {
 
+struct LvglFaceRenderStageMetrics {
+    uint32_t clear_us    = 0;
+    uint32_t ink_us      = 0;
+    uint32_t coverage_us = 0;
+    uint32_t occluder_us = 0;
+};
+
 /**
- * Pet Base adapter for the shared, smooth face path model.
+ * Binary software face rasterizer presented through an LVGL canvas.
  *
- * The canvas is a persistent ARGB8888 buffer in PSRAM. Each frame repaints only
- * the union of the previous and current ink bounds, so the cost scales with the
- * face area instead of the whole screen.
- *
- * The LVGL/ThorVG vector pipeline is stack hungry: render() needs roughly 21 KiB
- * of stack, so it must not run on the default 8 KiB main task. Pet Base raises
- * CONFIG_ESP_MAIN_TASK_STACK_SIZE for exactly this reason.
+ * LVGL owns display lifecycle and DMA presentation only. Opaque authored
+ * paths are scan-converted directly into the persistent RGB565 framebuffer with
+ * overwrite semantics, so overlapping face parts never receive SRC_OVER
+ * vector blending. Masked eyelids are a binary intersection with the face
+ * shell coverage and likewise overwrite the underlying eye.
  */
 class LvglFaceRenderer {
 public:
@@ -30,21 +37,23 @@ public:
 
     void render(const FacePose& pose);
     void render(const FaceDrawing& drawing);
+    [[nodiscard]] LvglFaceRenderStageMetrics lastStageMetrics() const
+    {
+        return last_stage_metrics_;
+    }
 
 private:
-    static lv_color_t toLvColor(Color color);
-
-#if LV_USE_VECTOR_GRAPHIC
     void clearArea(const lv_area_t& area, Color color);
-    void drawInk(const FaceDrawing& drawing, const lv_area_t& area);
-    static void submitPath(lv_draw_vector_dsc_t* descriptor, const FacePath& path);
-#endif
+    void clearCoverageArea(const lv_area_t& area);
 
-    lv_obj_t* canvas_           = nullptr;
-    lv_draw_buf_t* draw_buffer_ = nullptr;
+    lv_obj_t* canvas_               = nullptr;
+    lv_draw_buf_t* draw_buffer_     = nullptr;
+    // One byte per pixel is used as a binary face-shell coverage bit.
+    lv_draw_buf_t* coverage_buffer_ = nullptr;
     Color drawing_background_{};
-    lv_area_t previous_ink_{};
-    bool previous_ink_valid_ = false;
+    FaceDrawing previous_drawing_{};
+    bool previous_drawing_valid_ = false;
+    LvglFaceRenderStageMetrics last_stage_metrics_{};
 };
 
 }  // namespace pet::face

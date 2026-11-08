@@ -11,6 +11,9 @@
 
 namespace pet::preset {
 
+inline constexpr uint32_t kFaceTransitionGuardDurationMs = 120;
+inline constexpr uint8_t kMaxFaceTransitionGuardChannels = 2 * kMaxFacePoseTargets;
+
 enum class FaceMotionSource : uint8_t {
     Keyframes,
     Sine,
@@ -37,6 +40,11 @@ struct FaceMotionTrackDefinition {
     float amplitude      = 0.0f;
     float period_seconds = 1.0f;
     float phase_radians  = 0.0f;
+    // Transition tracks sample their first key from the live evaluated face
+    // when their goal activates; loops retain authored starts.
+    bool capture_start    = false;
+    // Editor/compiler invariant: the terminal key is the selected pose value.
+    bool linked_terminal  = false;
 };
 
 struct FaceMotionProgramDefinition {
@@ -63,6 +71,20 @@ struct FaceAnimationGoalDefinition {
 struct FaceAnimationRuntime {
     FacePoseRuntime pose{};
     std::array<FacePoseRuntimeTarget, kMaxFacePoseTargets> pose_baseline{};
+    // Fixed, allocation-free captured starts for every possible active track.
+    std::array<std::array<float, kMaxFaceMotionTracks>, kMaxFaceMotionPrograms> captured_starts{};
+    // A generic handoff envelope protects the union of outgoing and
+    // destination pose channels, including channels without authored tracks.
+    std::array<FacePoseChannelReference, kMaxFaceTransitionGuardChannels> transition_guard_channels{};
+    std::array<float, kMaxFaceTransitionGuardChannels> transition_guard_starts{};
+    uint8_t transition_guard_count      = 0;
+    uint32_t transition_guard_elapsed_ms = 0;
+    bool transition_guard_active         = false;
+    // The app rebuilds `evaluation` from authored base nodes before every
+    // advance. Keep the last rendered result so an automatic goal completion
+    // can hand off from Alert/Sleepy/etc., not briefly from neutral base.
+    FacePresetEvaluation last_evaluation{};
+    bool last_evaluation_valid = false;
     const FaceAnimationGoalDefinition* active_goal  = nullptr;
     const FaceAnimationGoalDefinition* default_goal = nullptr;
     uint32_t elapsed_ms                             = 0;

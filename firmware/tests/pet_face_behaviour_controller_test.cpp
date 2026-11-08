@@ -44,7 +44,7 @@ void testSleepAndWakeRestoreBrightness()
     assert(waking.brightness_changed && waking.brightness == 81);
     assert(controller.state() == PetFaceBehaviourState::Waking);
     assert(controller.advance(PetFaceBehaviourController::kSleepAfterMs + 801, 81).animation ==
-           PetFaceAnimationCommand::WakeComplete);
+           PetFaceAnimationCommand::None);
     assert(controller.state() == PetFaceBehaviourState::Awake);
 }
 
@@ -60,14 +60,15 @@ void testShutdownRestoresOnlyAnActiveSleepOverride()
     assert(!controller.shutdown().brightness_changed);
 }
 
-void testStrokeDuringWakeWaitsForWakeSequence()
+void testStrokeThatWakesThePetBecomesHappyAfterWake()
 {
     PetFaceBehaviourController controller;
     controller.initialize(0);
     static_cast<void>(controller.advance(PetFaceBehaviourController::kSleepAfterMs, 70));
     const uint32_t wake_started = PetFaceBehaviourController::kSleepAfterMs + 1;
-    static_cast<void>(controller.handle(PetFaceInput::HeadPress, wake_started, 35));
-    assert(controller.handle(PetFaceInput::HeadStroke, wake_started + 100, 35).animation ==
+    assert(controller.handle(PetFaceInput::HeadStroke, wake_started, 35).animation == PetFaceAnimationCommand::Wake);
+    assert(controller.state() == PetFaceBehaviourState::Waking);
+    assert(controller.advance(wake_started + PetFaceBehaviourController::kWakeDurationMs - 1, 70).animation ==
            PetFaceAnimationCommand::None);
     assert(controller.advance(wake_started + PetFaceBehaviourController::kWakeDurationMs, 70).animation ==
            PetFaceAnimationCommand::HeadStroke);
@@ -82,6 +83,6 @@ int main()
     testStrokeAndReleaseKeepHappyForThreeSeconds();
     testSleepAndWakeRestoreBrightness();
     testShutdownRestoresOnlyAnActiveSleepOverride();
-    testStrokeDuringWakeWaitsForWakeSequence();
+    testStrokeThatWakesThePetBecomesHappyAfterWake();
     return 0;
 }

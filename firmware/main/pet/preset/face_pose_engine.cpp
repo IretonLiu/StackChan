@@ -164,6 +164,18 @@ void removeTarget(FacePoseRuntime& runtime, uint8_t index)
 
 }  // namespace
 
+bool readFacePoseChannel(const FacePresetEvaluation& evaluation, uint8_t node_index, FacePoseChannel channel,
+                         uint8_t element_index, float& value)
+{
+    const float* source = nullptr;
+    MotionResponseRange range;
+    if (!locateChannel(evaluation, node_index, channel, element_index, source, range) || source == nullptr ||
+        !contains(range, *source))
+        return false;
+    value = *source;
+    return true;
+}
+
 bool selectFacePose(const FacePresetDefinition& preset, std::string_view pose_id, const FacePresetEvaluation& base,
                     FacePoseRuntime& runtime)
 {
@@ -326,6 +338,43 @@ bool advanceFacePose(FacePoseRuntime& runtime, float delta_seconds, FacePresetEv
 
     if (changed != nullptr) *changed = pose_changed;
     return !degraded;
+}
+
+bool blendFacePoseOutputs(const FacePoseChannelReference* channels, const float* captured_values,
+                          uint8_t channel_count, float amount, FacePresetEvaluation& evaluation, bool* changed)
+{
+    if (changed != nullptr) *changed = false;
+    if (channels == nullptr || captured_values == nullptr || channel_count > 2 * kMaxFacePoseTargets || !finite(amount))
+        return false;
+    amount = amount <= 0.0f ? 0.0f : (amount >= 1.0f ? 1.0f : amount);
+
+    struct SavedField {
+        float* location = nullptr;
+        float original  = 0.0f;
+    };
+    std::array<SavedField, 2 * kMaxFacePoseTargets> saved{};
+    bool output_changed = false;
+    for (uint8_t index = 0; index < channel_count; ++index) {
+        const FacePoseChannelReference& channel = channels[index];
+        float* destination                       = nullptr;
+        MotionResponseRange range;
+        if (!locateChannel(evaluation, channel.node_index, channel.channel, channel.element_index, destination, range) ||
+            !contains(range, captured_values[index]) || !contains(range, *destination))
+            return false;
+        saved[index] = {destination, *destination};
+        const float blended = captured_values[index] + (*destination - captured_values[index]) * amount;
+        if (!contains(range, blended)) return false;
+        *destination = blended;
+        output_changed |= std::fabs(blended - saved[index].original) > kPoseChangeEpsilon;
+    }
+    if (validGeometry(evaluation)) {
+        if (changed != nullptr) *changed = output_changed;
+        return true;
+    }
+    for (uint8_t index = channel_count; index > 0; --index) {
+        *saved[index - 1].location = saved[index - 1].original;
+    }
+    return false;
 }
 
 }  // namespace pet::preset

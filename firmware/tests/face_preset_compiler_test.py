@@ -10,6 +10,7 @@ from pathlib import Path
 FIRMWARE = Path(__file__).resolve().parents[1]
 COMPILER = FIRMWARE / "tools" / "compile_face_presets.py"
 VALID = FIRMWARE / "pet_faces" / "kiwi_v1.petface.json"
+KIWI_V2 = FIRMWARE / "pet_faces" / "kiwi_v2.petface.json"
 
 
 def node(scene, node_id):
@@ -34,9 +35,24 @@ def make_concave(scene):
     polygon["edges"] = [{}, {}, {}, {}]
 
 
+def remove_transition_capture(scene):
+    for goal in scene["animations"]["goals"]:
+        for program in goal["programs"]:
+            if program["loop"]:
+                continue
+            for track in program["tracks"]:
+                if track["source"]["kind"] == "keyframes":
+                    track.pop("capture_start", None)
+                    return
+    raise AssertionError("fixture must contain a finite keyframe track")
+
+
 class FacePresetCompilerTest(unittest.TestCase):
     def compile(self, source, output):
-        return subprocess.run([sys.executable, str(COMPILER), str(source), "--output", str(output)],
+        # The project contract now selects Kiwi v2. Include it alongside the
+        # small v1 fixture so individual fixture mutations are tested under the
+        # same multi-preset compilation used by the firmware build.
+        return subprocess.run([sys.executable, str(COMPILER), str(source), str(KIWI_V2), "--output", str(output)],
                               capture_output=True, text=True)
 
     def test_valid_scene_generates_compilable_header(self):
@@ -46,6 +62,7 @@ class FacePresetCompilerTest(unittest.TestCase):
             result = self.compile(VALID, header)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("k_idle_cat", header.read_text())
+            self.assertIn("k_kiwi_v2_eyelids", header.read_text())
             self.assertIn("k_idle_cat_alert_targets", header.read_text())
             self.assertIn("FaceAnimationGoalDefinition k_idle_cat_animation_goals", header.read_text())
             self.assertIn("FaceMotionSource::Keyframes", header.read_text())
@@ -72,6 +89,8 @@ class FacePresetCompilerTest(unittest.TestCase):
             ("missing-poses", lambda value: value.pop("poses"), "must name a defined pose"),
             ("ambient-duration", lambda value: value["animations"]["goals"][0].update(events=[], duration_ms=1),
              "must be zero when no event activates the goal"),
+            ("uncaptured-transition", remove_transition_capture,
+             "must capture their live transition start"),
         ]
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
@@ -82,6 +101,16 @@ class FacePresetCompilerTest(unittest.TestCase):
                 result = self.compile(source, output)
                 self.assertEqual(result.returncode, 2, name)
                 self.assertIn(expected, result.stderr, name)
+
+    def test_legacy_waking_goal_returns_through_the_generic_duration(self):
+        scene = json.loads(VALID.read_text())
+        waking = next(goal for goal in scene["animations"]["goals"] if goal["id"] == "waking")
+        self.assertEqual(waking["duration_ms"], 800)
+        self.assertEqual(max(program["duration_seconds"] for program in waking["programs"] if not program["loop"]),
+                         0.8)
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.compile(VALID, Path(directory) / "out.h")
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_schema_events_compile_to_their_generated_masks(self):
         with tempfile.TemporaryDirectory() as directory:

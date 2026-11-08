@@ -25,7 +25,6 @@ enum class PetFaceAnimationCommand : uint8_t {
     SleepTimeout,
     Wake,
     HappyComplete,
-    WakeComplete,
 };
 
 struct PetFaceBehaviourOutput {
@@ -65,7 +64,7 @@ public:
     [[nodiscard]] PetFaceBehaviourState state() const { return state_; }
 
 private:
-    [[nodiscard]] PetFaceBehaviourOutput beginWake(uint32_t now_ms);
+    [[nodiscard]] PetFaceBehaviourOutput beginWake(uint32_t now_ms, PetFaceInput input);
     [[nodiscard]] static bool elapsed(uint32_t now_ms, uint32_t deadline_ms);
 
     PetFaceBehaviourState state_ = PetFaceBehaviourState::Awake;
@@ -73,8 +72,9 @@ private:
     uint32_t happy_until_ms_      = 0;
     uint32_t wake_until_ms_       = 0;
     uint8_t saved_brightness_     = 0;
-    bool happy_pending_           = false;
     bool happy_return_armed_      = false;
+    bool pending_happy_           = false;
+    bool pending_happy_release_   = false;
     bool brightness_overridden_   = false;
 };
 

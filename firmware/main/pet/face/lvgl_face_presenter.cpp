@@ -33,9 +33,13 @@ LvglFacePresentationMetrics LvglFacePresenter::takeMetrics()
     LvglFacePresentationMetrics metrics;
     metrics.renders       = renders_.exchange(0, std::memory_order_relaxed);
     metrics.render_us     = render_us_.exchange(0, std::memory_order_relaxed);
-    metrics.max_render_us       = max_render_us_.exchange(0, std::memory_order_relaxed);
-    metrics.min_stack_free_bytes = min_stack_free_bytes_.exchange(std::numeric_limits<uint32_t>::max(),
-                                                                    std::memory_order_relaxed);
+    metrics.max_render_us = max_render_us_.exchange(0, std::memory_order_relaxed);
+    metrics.clear_us      = clear_us_.exchange(0, std::memory_order_relaxed);
+    metrics.ink_us        = ink_us_.exchange(0, std::memory_order_relaxed);
+    metrics.coverage_us   = coverage_us_.exchange(0, std::memory_order_relaxed);
+    metrics.occluder_us   = occluder_us_.exchange(0, std::memory_order_relaxed);
+    metrics.min_stack_free_bytes =
+        min_stack_free_bytes_.exchange(std::numeric_limits<uint32_t>::max(), std::memory_order_relaxed);
     if (metrics.min_stack_free_bytes == std::numeric_limits<uint32_t>::max()) {
         metrics.min_stack_free_bytes = 0;
     }
@@ -60,25 +64,30 @@ void LvglFacePresenter::presentLatest()
     const int64_t started_us = esp_timer_get_time();
     renderer_.render(*lease.drawing);
     const uint32_t stack_free_bytes = uxTaskGetStackHighWaterMark(nullptr) * sizeof(StackType_t);
-    recordRender(static_cast<uint32_t>(esp_timer_get_time() - started_us), stack_free_bytes);
+    recordRender(static_cast<uint32_t>(esp_timer_get_time() - started_us), stack_free_bytes,
+                 renderer_.lastStageMetrics());
     mailbox_.release(lease);
 }
 
-void LvglFacePresenter::recordRender(uint32_t elapsed_us, uint32_t stack_free_bytes)
+void LvglFacePresenter::recordRender(uint32_t elapsed_us, uint32_t stack_free_bytes,
+                                     LvglFaceRenderStageMetrics stage_metrics)
 {
     renders_.fetch_add(1, std::memory_order_relaxed);
     render_us_.fetch_add(elapsed_us, std::memory_order_relaxed);
+    clear_us_.fetch_add(stage_metrics.clear_us, std::memory_order_relaxed);
+    ink_us_.fetch_add(stage_metrics.ink_us, std::memory_order_relaxed);
+    coverage_us_.fetch_add(stage_metrics.coverage_us, std::memory_order_relaxed);
+    occluder_us_.fetch_add(stage_metrics.occluder_us, std::memory_order_relaxed);
 
     uint32_t previous = max_render_us_.load(std::memory_order_relaxed);
-    while (previous < elapsed_us &&
-           !max_render_us_.compare_exchange_weak(previous, elapsed_us, std::memory_order_relaxed,
-                                                  std::memory_order_relaxed)) {
+    while (previous < elapsed_us && !max_render_us_.compare_exchange_weak(
+                                        previous, elapsed_us, std::memory_order_relaxed, std::memory_order_relaxed)) {
     }
 
     previous = min_stack_free_bytes_.load(std::memory_order_relaxed);
     while (previous > stack_free_bytes &&
            !min_stack_free_bytes_.compare_exchange_weak(previous, stack_free_bytes, std::memory_order_relaxed,
-                                                         std::memory_order_relaxed)) {
+                                                        std::memory_order_relaxed)) {
     }
 }
 
