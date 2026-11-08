@@ -29,6 +29,8 @@ struct FacePresetNodeDefinition {
     // A masked occluder is composited last through the coverage of every
     // ordinary path. It is used for eyelids that may extend beyond the head.
     bool masked_occluder = false;
+    // Stable painter-order key; authored order breaks ties.
+    int16_t layer = 0;
     shape::CircleParameters circle{};
     shape::RoundedPolygonParameters rounded_polygon{};
 };

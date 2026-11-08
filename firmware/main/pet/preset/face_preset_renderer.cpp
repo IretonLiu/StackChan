@@ -33,6 +33,7 @@ bool buildFaceDrawing(const FacePresetEvaluation& evaluation, face::FaceDrawing&
         }
         if (!sampled || !shape::appendToFaceDrawing(path, result)) return false;
         result.paths[result.path_count - 1].masked_occluder = node.masked_occluder;
+        result.paths[result.path_count - 1].layer           = node.layer;
     }
     drawing = result;
     return true;

@@ -471,7 +471,7 @@ def parse_scene(path):
         where = f"{path}.nodes[{index}]"; raw = obj(raw, where)
         if "motion" in raw:
             fail(where + ".motion", "per-node motion was removed in scene version 2; express it as an animation track")
-        require_keys(raw, {"id", "kind", "parent", "occluder", "style", "transform", "circle", "rounded_polygon"}, where)
+        require_keys(raw, {"id", "kind", "parent", "layer", "occluder", "style", "transform", "circle", "rounded_polygon"}, where)
         node_id, kind = raw.get("id"), raw.get("kind")
         if not isinstance(node_id, str) or not ID.fullmatch(node_id) or node_id in seen: fail(where + ".id", "must be a unique lowercase kebab-case id")
         parent = raw.get("parent")
@@ -482,7 +482,10 @@ def parse_scene(path):
         if kind not in ("circle", "rounded_polygon"): fail(where + ".kind", "must be circle or rounded_polygon")
         occluder = raw.get("occluder", False)
         if not isinstance(occluder, bool): fail(where + ".occluder", "must be a boolean when present")
-        node = {"id": node_id, "parent_index": parent_index, "masked_occluder": occluder, "kind": kind, "style": parse_style(raw.get("style"), where + ".style"), "transform": parse_transform(raw.get("transform"), where + ".transform")}
+        layer = raw.get("layer", 0)
+        if isinstance(layer, bool) or not isinstance(layer, int) or not -32768 <= layer <= 32767:
+            fail(where + ".layer", "must be an integer from -32768 to 32767 when present")
+        node = {"id": node_id, "parent_index": parent_index, "masked_occluder": occluder, "layer": layer, "kind": kind, "style": parse_style(raw.get("style"), where + ".style"), "transform": parse_transform(raw.get("transform"), where + ".transform")}
         if kind == "circle":
             circle = obj(raw.get("circle"), where + ".circle"); require_keys(circle, {"center", "radius"}, where + ".circle")
             node["circle"] = (point(circle.get("center"), where + ".circle.center"), number(circle.get("radius"), where + ".circle.radius"))
@@ -513,7 +516,7 @@ def emit(scenes, output, contract):
         lines.append(f"inline constexpr FacePresetNodeDefinition k_{name}_nodes[] = {{")
         for node in scene["nodes"]:
             s, t = node["style"], node["transform"]
-            prefix = f'{{ShapeKind::{"Circle" if node["kind"] == "circle" else "RoundedPolygon"}, {{{c(s["color"])}, {f(s["opacity"])}, {f(s["stroke_width"])}, {str(s["fill"]).lower()}, {str(s["stroke"]).lower()}}}, {{{v(t["translation"])}, {f(t["rotation"])}, {v(t["scale"])}, {v(t["pivot"])}}}, {node["parent_index"]}, {str(node["masked_occluder"]).lower()}, '
+            prefix = f'{{ShapeKind::{"Circle" if node["kind"] == "circle" else "RoundedPolygon"}, {{{c(s["color"])}, {f(s["opacity"])}, {f(s["stroke_width"])}, {str(s["fill"]).lower()}, {str(s["stroke"]).lower()}}}, {{{v(t["translation"])}, {f(t["rotation"])}, {v(t["scale"])}, {v(t["pivot"])}}}, {node["parent_index"]}, {str(node["masked_occluder"]).lower()}, {node["layer"]}, '
             if node["kind"] == "circle":
                 center, radius = node["circle"]
                 lines.append(prefix + "{" + v(center) + ", " + f(radius) + "}, {}},")

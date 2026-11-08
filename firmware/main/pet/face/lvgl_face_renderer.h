@@ -49,8 +49,8 @@ private:
     void clearArea(const lv_area_t& area, Color color);
     void clearMaskArea(const lv_area_t& area);
     void clearOccluderArea(const lv_area_t& area);
-    void drawInk(const FaceDrawing& drawing, const lv_area_t& area, bool mask_only);
-    void drawMaskedOccluders(const FaceDrawing& drawing, const lv_area_t& area);
+    void drawInk(const FaceDrawing& drawing, const lv_area_t& area, bool mask_only, int16_t path_layer = 0);
+    void drawMaskedOccluders(const FaceDrawing& drawing, const lv_area_t& area, int16_t layer);
     static void submitPath(lv_draw_vector_dsc_t* descriptor, const FacePath& path, bool mask_only);
 #endif
 

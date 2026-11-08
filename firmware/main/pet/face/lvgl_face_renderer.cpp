@@ -90,7 +90,7 @@ bool same(const PathCommand& first, const PathCommand& second)
 bool same(const FacePath& first, const FacePath& second)
 {
     if (first.command_count != second.command_count || first.masked_occluder != second.masked_occluder ||
-        !same(first.style, second.style))
+        first.layer != second.layer || !same(first.style, second.style))
         return false;
     for (uint8_t index = 0; index < first.command_count; ++index)
         if (!same(first.commands[index], second.commands[index])) return false;
@@ -425,6 +425,17 @@ void LvglFaceRenderer::render(const FaceDrawing& drawing)
     }
 
     const bool needs_occluder_mask = has_ink && needsOccluderMask(drawing);
+    std::array<int16_t, kMaxFacePaths> layers{};
+    uint8_t layer_count = 0;
+    for (uint8_t path_index = 0; path_index < drawing.path_count; ++path_index) {
+        const int16_t candidate = drawing.paths[path_index].layer;
+        uint8_t insertion = 0;
+        while (insertion < layer_count && layers[insertion] < candidate) ++insertion;
+        if (insertion < layer_count && layers[insertion] == candidate) continue;
+        for (uint8_t move = layer_count; move > insertion; --move) layers[move] = layers[move - 1];
+        layers[insertion] = candidate;
+        ++layer_count;
+    }
     if (has_dirty) {
         expand(dirty);
         int64_t started_us = esp_timer_get_time();
@@ -435,18 +446,20 @@ void LvglFaceRenderer::render(const FaceDrawing& drawing)
         }
         last_stage_metrics_.clear_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
         if (has_ink) {
-            started_us = esp_timer_get_time();
-            drawInk(drawing, dirty, false);
-            last_stage_metrics_.ink_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
-
             if (needs_occluder_mask) {
                 started_us = esp_timer_get_time();
                 drawInk(drawing, dirty, true);
                 last_stage_metrics_.coverage_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
-
+            }
+            for (uint8_t layer_index = 0; layer_index < layer_count; ++layer_index) {
                 started_us = esp_timer_get_time();
-                drawMaskedOccluders(drawing, dirty);
-                last_stage_metrics_.occluder_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
+                drawInk(drawing, dirty, false, layers[layer_index]);
+                last_stage_metrics_.ink_us += static_cast<uint32_t>(esp_timer_get_time() - started_us);
+                if (needs_occluder_mask) {
+                    started_us = esp_timer_get_time();
+                    drawMaskedOccluders(drawing, dirty, layers[layer_index]);
+                    last_stage_metrics_.occluder_us += static_cast<uint32_t>(esp_timer_get_time() - started_us);
+                }
             }
         }
         lv_obj_invalidate_area(canvas_, &dirty);
@@ -501,7 +514,7 @@ void LvglFaceRenderer::clearOccluderArea(const lv_area_t& area)
     lv_draw_buf_flush_cache(occluder_draw_buffer_, &area);
 }
 
-void LvglFaceRenderer::drawInk(const FaceDrawing& drawing, const lv_area_t& area, bool mask_only)
+void LvglFaceRenderer::drawInk(const FaceDrawing& drawing, const lv_area_t& area, bool mask_only, int16_t path_layer)
 {
     lv_layer_t layer;
     lv_canvas_init_layer(mask_only ? mask_canvas_ : canvas_, &layer);
@@ -511,7 +524,7 @@ void LvglFaceRenderer::drawInk(const FaceDrawing& drawing, const lv_area_t& area
     lv_draw_vector_dsc_t* descriptor = lv_draw_vector_dsc_create(&layer);
     for (uint8_t index = 0; index < drawing.path_count; ++index) {
         const FacePath& path = drawing.paths[index];
-        if (path.masked_occluder) continue;
+        if (path.masked_occluder || (!mask_only && path.layer != path_layer)) continue;
         lv_area_t path_area{};
         if (pathArea(path, path_area) && intersects(path_area, area)) {
             submitPath(descriptor, path, mask_only);
@@ -530,24 +543,29 @@ void LvglFaceRenderer::drawInk(const FaceDrawing& drawing, const lv_area_t& area
     lv_draw_vector_dsc_delete(descriptor);
 }
 
-void LvglFaceRenderer::drawMaskedOccluders(const FaceDrawing& drawing, const lv_area_t& area)
+void LvglFaceRenderer::drawMaskedOccluders(const FaceDrawing& drawing, const lv_area_t& area, int16_t layer)
 {
+    bool has_occluder = false;
+    for (uint8_t index = 0; index < drawing.path_count; ++index)
+        has_occluder |= drawing.paths[index].masked_occluder && drawing.paths[index].layer == layer;
+    if (!has_occluder) return;
+    clearOccluderArea(area);
     // Rasterize each authored lid into an alpha target first. The old fast
     // path used its control-point bounding box, which turned a rotated sleepy
     // lid back into an upright rectangle.
-    lv_layer_t layer;
-    lv_canvas_init_layer(occluder_canvas_, &layer);
-    layer._clip_area                 = area;
-    layer.phy_clip_area              = area;
-    lv_draw_vector_dsc_t* descriptor = lv_draw_vector_dsc_create(&layer);
+    lv_layer_t vector_layer;
+    lv_canvas_init_layer(occluder_canvas_, &vector_layer);
+    vector_layer._clip_area                 = area;
+    vector_layer.phy_clip_area              = area;
+    lv_draw_vector_dsc_t* descriptor = lv_draw_vector_dsc_create(&vector_layer);
     for (uint8_t index = 0; index < drawing.path_count; ++index) {
         const FacePath& path = drawing.paths[index];
-        if (!path.masked_occluder) continue;
+        if (!path.masked_occluder || path.layer != layer) continue;
         lv_area_t path_area{};
         if (pathArea(path, path_area) && intersects(path_area, area)) submitPath(descriptor, path, true);
     }
     lv_draw_vector(descriptor);
-    lv_canvas_finish_layer(occluder_canvas_, &layer);
+    lv_canvas_finish_layer(occluder_canvas_, &vector_layer);
     lv_draw_vector_dsc_delete(descriptor);
 
     const uint32_t destination_stride = draw_buffer_->header.stride / 4;

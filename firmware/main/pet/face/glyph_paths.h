@@ -43,6 +43,8 @@ struct FacePath {
     // Render after normal paths through their combined coverage. This makes a
     // large, translated eyelid rectangle safe at the contour of the face.
     bool masked_occluder = false;
+    // Painter order; ties retain authored node order.
+    int16_t layer = 0;
 };
 
 struct FaceDrawing {
