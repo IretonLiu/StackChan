@@ -1123,7 +1123,7 @@
         {
           "node": "left-ear",
           "channel": "transform.rotation_degrees",
-          "value": -28,
+          "value": -18,
           "response": {
             "frequency_hz": 10,
             "damping_ratio": 1,
@@ -1158,7 +1158,7 @@
         {
           "node": "left-eye",
           "channel": "transform.translation_y",
-          "value": 149.6
+          "value": 164.35
         },
         {
           "node": "left-eye",
@@ -1193,7 +1193,7 @@
         {
           "node": "right-eye",
           "channel": "transform.translation_y",
-          "value": 149.6
+          "value": 164.35
         },
         {
           "node": "right-eye",
@@ -1403,22 +1403,22 @@
         {
           "node": "left-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 142.25
+          "value": 160
         },
         {
           "node": "right-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 142.75
+          "value": 160
         },
         {
           "node": "left-lower-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 150.5
+          "value": 166.5
         },
         {
           "node": "right-lower-eyelid-mask",
           "channel": "transform.translation_y",
-          "value": 151
+          "value": 166.5
         },
         {
           "node": "right-lower-eyelid-mask",
@@ -1459,6 +1459,36 @@
           "node": "left-lower-whisker",
           "channel": "transform.translation_y",
           "value": 165
+        },
+        {
+          "node": "left-pupil",
+          "channel": "transform.translation_y",
+          "value": 112.6
+        },
+        {
+          "node": "right-pupil",
+          "channel": "transform.translation_y",
+          "value": 112.6
+        },
+        {
+          "node": "right-blush",
+          "channel": "transform.scale_x",
+          "value": 1.5
+        },
+        {
+          "node": "right-blush",
+          "channel": "transform.scale_y",
+          "value": 0.51
+        },
+        {
+          "node": "left-blush",
+          "channel": "transform.scale_y",
+          "value": 0.51
+        },
+        {
+          "node": "left-blush",
+          "channel": "transform.scale_x",
+          "value": 1.5
         }
       ]
     },

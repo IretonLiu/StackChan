@@ -5,96 +5,93 @@
 
 #include "glyph_paths.h"
 
+#include <esp_attr.h>
 #include <esp_timer.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 
 namespace pet::face {
 namespace {
 
-#if LV_USE_VECTOR_GRAPHIC
-
 constexpr int32_t kCanvasWidth  = static_cast<int32_t>(kDesignWidth);
 constexpr int32_t kCanvasHeight = static_cast<int32_t>(kDesignHeight);
+constexpr uint8_t kCubicSteps   = 12;
+constexpr size_t kMaxSegments   = kMaxPathCommands * kCubicSteps;
+constexpr uint8_t kMaxCachedSpansPerRow = 4;
 
-lv_opa_t toOpacity(float value)
-{
-    return static_cast<lv_opa_t>(std::lround(std::clamp(value, 0.0f, 1.0f) * static_cast<float>(LV_OPA_COVER)));
-}
+struct Segment {
+    Vec2 first{};
+    Vec2 second{};
+};
 
-lv_fpoint_t point(Vec2 value)
-{
-    return {value.x, value.y};
-}
+struct CachedSpan {
+    int16_t first = 0;
+    int16_t last  = -1;
+};
 
-bool sameColor(Color first, Color second)
+struct CachedPath {
+    std::array<std::array<CachedSpan, kMaxCachedSpansPerRow>, kCanvasHeight> rows{};
+    std::array<uint8_t, kCanvasHeight> counts{};
+    uint32_t geometry_hash = 0;
+    bool valid             = false;
+    bool overflow          = false;
+};
+
+// One renderer is active at a time. Keeping its immutable scanline cache in
+// internal RAM avoids repeated floating-point Bézier intersection work and
+// does not consume the face buffers' PSRAM bandwidth.
+DRAM_ATTR static std::array<CachedPath, kMaxFacePaths> s_cached_paths{};
+
+Vec2 cubic(Vec2 first, Vec2 control_first, Vec2 control_second, Vec2 end, float t)
 {
-    return first.red == second.red && first.green == second.green && first.blue == second.blue;
+    const float inverse = 1.0f - t;
+    return {inverse * inverse * inverse * first.x + 3.0f * inverse * inverse * t * control_first.x +
+                3.0f * inverse * t * t * control_second.x + t * t * t * end.x,
+            inverse * inverse * inverse * first.y + 3.0f * inverse * inverse * t * control_first.y +
+                3.0f * inverse * t * t * control_second.y + t * t * t * end.y};
 }
 
 bool extent(const FacePath& path, float& low_x, float& low_y, float& high_x, float& high_y)
 {
-    bool any_point = false;
+    bool any = false;
     for (uint8_t index = 0; index < path.command_count; ++index) {
         const PathCommand& command = path.commands[index];
         const Vec2 points[3]       = {command.first, command.second, command.end};
-        const uint8_t count =
-            command.type == PathCommandType::Cubic
-                ? 3
-                : ((command.type == PathCommandType::Move || command.type == PathCommandType::Line) ? 1 : 0);
-        for (uint8_t point_index = 0; point_index < count; ++point_index) {
-            const Vec2& value = points[point_index];
-            if (!any_point) {
+        const uint8_t count = command.type == PathCommandType::Cubic
+                                  ? 3
+                                  : ((command.type == PathCommandType::Move || command.type == PathCommandType::Line)
+                                         ? 1
+                                         : 0);
+        for (uint8_t point = 0; point < count; ++point) {
+            const Vec2 value = points[point];
+            if (!any) {
                 low_x = high_x = value.x;
                 low_y = high_y = value.y;
-                any_point      = true;
+                any = true;
             } else {
-                low_x  = std::min(low_x, value.x);
-                low_y  = std::min(low_y, value.y);
+                low_x = std::min(low_x, value.x);
+                low_y = std::min(low_y, value.y);
                 high_x = std::max(high_x, value.x);
                 high_y = std::max(high_y, value.y);
             }
         }
     }
-    return any_point;
+    return any;
 }
 
-bool overlaps(const FacePath& first, const FacePath& second)
+bool pathArea(const FacePath& path, lv_area_t& area)
 {
-    float first_low_x, first_low_y, first_high_x, first_high_y;
-    float second_low_x, second_low_y, second_high_x, second_high_y;
-    return extent(first, first_low_x, first_low_y, first_high_x, first_high_y) &&
-           extent(second, second_low_x, second_low_y, second_high_x, second_high_y) && first_low_x < second_high_x &&
-           second_low_x < first_high_x && first_low_y < second_high_y && second_low_y < first_high_y;
-}
-
-bool same(Vec2 first, Vec2 second)
-{
-    return first.x == second.x && first.y == second.y;
-}
-
-bool same(const PathStyle& first, const PathStyle& second)
-{
-    return sameColor(first.color, second.color) && first.opacity == second.opacity &&
-           first.stroke_width == second.stroke_width && first.fill == second.fill && first.stroke == second.stroke;
-}
-
-bool same(const PathCommand& first, const PathCommand& second)
-{
-    return first.type == second.type && same(first.first, second.first) && same(first.second, second.second) &&
-           same(first.end, second.end);
-}
-
-bool same(const FacePath& first, const FacePath& second)
-{
-    if (first.command_count != second.command_count || first.masked_occluder != second.masked_occluder ||
-        first.layer != second.layer || !same(first.style, second.style))
-        return false;
-    for (uint8_t index = 0; index < first.command_count; ++index)
-        if (!same(first.commands[index], second.commands[index])) return false;
-    return true;
+    float low_x, low_y, high_x, high_y;
+    if (!extent(path, low_x, low_y, high_x, high_y)) return false;
+    area.x1 = std::max<int32_t>(0, static_cast<int32_t>(std::floor(low_x)) - 1);
+    area.y1 = std::max<int32_t>(0, static_cast<int32_t>(std::floor(low_y)) - 1);
+    area.x2 = std::min<int32_t>(kCanvasWidth - 1, static_cast<int32_t>(std::ceil(high_x)) + 1);
+    area.y2 = std::min<int32_t>(kCanvasHeight - 1, static_cast<int32_t>(std::ceil(high_y)) + 1);
+    return area.x1 <= area.x2 && area.y1 <= area.y2;
 }
 
 bool intersects(const lv_area_t& first, const lv_area_t& second)
@@ -102,211 +99,163 @@ bool intersects(const lv_area_t& first, const lv_area_t& second)
     return first.x1 <= second.x2 && second.x1 <= first.x2 && first.y1 <= second.y2 && second.y1 <= first.y2;
 }
 
-bool pathArea(const FacePath& path, lv_area_t& result)
+void include(const lv_area_t& source, lv_area_t& target, bool& has_target)
 {
-    float low_x, low_y, high_x, high_y;
-    if (!extent(path, low_x, low_y, high_x, high_y)) return false;
-    const float margin = (path.style.stroke ? path.style.stroke_width * 0.5f : 0.0f) + 2.0f;
-    result.x1          = std::max<int32_t>(0, static_cast<int32_t>(std::floor(low_x - margin)));
-    result.y1          = std::max<int32_t>(0, static_cast<int32_t>(std::floor(low_y - margin)));
-    result.x2          = std::min<int32_t>(kCanvasWidth - 1, static_cast<int32_t>(std::ceil(high_x + margin)));
-    result.y2          = std::min<int32_t>(kCanvasHeight - 1, static_cast<int32_t>(std::ceil(high_y + margin)));
-    return result.x1 <= result.x2 && result.y1 <= result.y2;
-}
-
-void includeArea(const lv_area_t& area, lv_area_t& target, bool& has_target)
-{
-    if (has_target) {
-        target.x1 = std::min(target.x1, area.x1);
-        target.y1 = std::min(target.y1, area.y1);
-        target.x2 = std::max(target.x2, area.x2);
-        target.y2 = std::max(target.y2, area.y2);
-    } else {
-        target     = area;
+    if (!has_target) {
+        target = source;
         has_target = true;
+        return;
     }
+    target.x1 = std::min(target.x1, source.x1);
+    target.y1 = std::min(target.y1, source.y1);
+    target.x2 = std::max(target.x2, source.x2);
+    target.y2 = std::max(target.y2, source.y2);
 }
 
-void includePathArea(const FacePath& path, lv_area_t& target, bool& has_target)
+bool drawingBounds(const FaceDrawing& drawing, lv_area_t& area)
 {
-    lv_area_t path_area{};
-    if (pathArea(path, path_area)) includeArea(path_area, target, has_target);
-}
-
-bool translatedVertically(const FacePath& previous, const FacePath& current, float& delta_y)
-{
-    if (!previous.masked_occluder || !current.masked_occluder || previous.command_count != current.command_count ||
-        !same(previous.style, current.style))
-        return false;
-    bool found_point = false;
-    for (uint8_t index = 0; index < current.command_count; ++index) {
-        const PathCommand& before = previous.commands[index];
-        const PathCommand& after  = current.commands[index];
-        if (before.type != after.type) return false;
-        const Vec2 previous_points[3] = {before.first, before.second, before.end};
-        const Vec2 current_points[3]  = {after.first, after.second, after.end};
-        const uint8_t count =
-            after.type == PathCommandType::Cubic
-                ? 3
-                : ((after.type == PathCommandType::Move || after.type == PathCommandType::Line) ? 1 : 0);
-        for (uint8_t point_index = 0; point_index < count; ++point_index) {
-            const float delta_x = current_points[point_index].x - previous_points[point_index].x;
-            const float y       = current_points[point_index].y - previous_points[point_index].y;
-            if (std::abs(delta_x) > 0.0001f || (found_point && std::abs(y - delta_y) > 0.0001f)) return false;
-            delta_y     = y;
-            found_point = true;
-        }
-    }
-    return found_point && std::abs(delta_y) > 0.0001f;
-}
-
-bool includeOccluderDelta(const FacePath& previous, const FacePath& current, lv_area_t& target, bool& has_target)
-{
-    float delta_y = 0.0f;
-    float previous_low_x, previous_low_y, previous_high_x, previous_high_y;
-    float current_low_x, current_low_y, current_high_x, current_high_y;
-    if (!translatedVertically(previous, current, delta_y) ||
-        !extent(previous, previous_low_x, previous_low_y, previous_high_x, previous_high_y) ||
-        !extent(current, current_low_x, current_low_y, current_high_x, current_high_y))
-        return false;
-
-    const auto include_band = [&](float low_y, float high_y) {
-        lv_area_t band{
-            std::max<int32_t>(0, static_cast<int32_t>(std::floor(std::min(previous_low_x, current_low_x) - 2.0f))),
-            std::max<int32_t>(0, static_cast<int32_t>(std::floor(low_y - 2.0f))),
-            std::min<int32_t>(kCanvasWidth - 1,
-                              static_cast<int32_t>(std::ceil(std::max(previous_high_x, current_high_x) + 2.0f))),
-            std::min<int32_t>(kCanvasHeight - 1, static_cast<int32_t>(std::ceil(high_y + 2.0f))),
-        };
-        if (band.x1 <= band.x2 && band.y1 <= band.y2) includeArea(band, target, has_target);
-    };
-    // A translated rectangle changes only its entering and leaving edges. The
-    // upper edge remains off-canvas for the authored lids, so this normally
-    // reduces a 180px-high redraw to a few scanlines at the lower edge.
-    include_band(std::min(previous_high_y, current_high_y), std::max(previous_high_y, current_high_y));
-    include_band(std::min(previous_low_y, current_low_y), std::max(previous_low_y, current_low_y));
-    return true;
-}
-
-bool needsOccluderMask(const FaceDrawing& drawing)
-{
-    const FacePath* shell = nullptr;
+    bool any = false;
     for (uint8_t index = 0; index < drawing.path_count; ++index) {
-        if (!drawing.paths[index].masked_occluder) {
-            shell = &drawing.paths[index];
-            break;
-        }
+        lv_area_t path_area{};
+        if (pathArea(drawing.paths[index], path_area)) include(path_area, area, any);
     }
-    if (shell == nullptr) return false;
-
-    for (uint8_t occluder_index = 0; occluder_index < drawing.path_count; ++occluder_index) {
-        const FacePath& occluder = drawing.paths[occluder_index];
-        if (!occluder.masked_occluder || !occluder.style.fill || occluder.style.opacity <= 0.0f) continue;
-        for (uint8_t path_index = 0; path_index < drawing.path_count; ++path_index) {
-            const FacePath& path = drawing.paths[path_index];
-            // The shell and same-colour details are visually unchanged by an
-            // opaque lid. Only a differently coloured feature needs masking.
-            if (path.masked_occluder || !path.style.fill || sameColor(path.style.color, shell->style.color)) continue;
-            if (overlaps(occluder, path)) return true;
-        }
-    }
-    return false;
+    return any;
 }
 
-void configure(lv_draw_vector_dsc_t* descriptor, const PathStyle& style)
+uint16_t opaque(Color color)
 {
-    lv_draw_vector_dsc_set_fill_opa(descriptor,
-                                    style.fill ? toOpacity(style.opacity) : static_cast<lv_opa_t>(LV_OPA_TRANSP));
-    lv_draw_vector_dsc_set_stroke_opa(descriptor,
-                                      style.stroke ? toOpacity(style.opacity) : static_cast<lv_opa_t>(LV_OPA_TRANSP));
-    if (style.fill) {
-        lv_draw_vector_dsc_set_fill_color(descriptor,
-                                          lv_color_make(style.color.red, style.color.green, style.color.blue));
-    }
-    if (style.stroke) {
-        lv_draw_vector_dsc_set_stroke_color(descriptor,
-                                            lv_color_make(style.color.red, style.color.green, style.color.blue));
-        lv_draw_vector_dsc_set_stroke_width(descriptor, style.stroke_width);
-        lv_draw_vector_dsc_set_stroke_cap(descriptor, LV_VECTOR_STROKE_CAP_ROUND);
-        lv_draw_vector_dsc_set_stroke_join(descriptor, LV_VECTOR_STROKE_JOIN_ROUND);
-    }
+    return static_cast<uint16_t>(((uint16_t(color.red) & 0xf8u) << 8u) | ((uint16_t(color.green) & 0xfcu) << 3u) |
+                                 (uint16_t(color.blue) >> 3u));
 }
 
-/// Bounding box of every control point, grown by the widest stroke half-width.
-///
-/// The control hull always contains the curve, so this box is a safe dirty
-/// region even for animated (already transformed) path geometry.
-bool bounds(const FaceDrawing& drawing, lv_area_t& area)
+Color unpack(uint16_t value)
 {
-    float low_x    = 0.0f;
-    float low_y    = 0.0f;
-    float high_x   = 0.0f;
-    float high_y   = 0.0f;
-    float margin   = 0.0f;
-    bool any_point = false;
+    return {static_cast<uint8_t>(((value >> 11u) & 0x1fu) * 255u / 31u),
+            static_cast<uint8_t>(((value >> 5u) & 0x3fu) * 255u / 63u),
+            static_cast<uint8_t>((value & 0x1fu) * 255u / 31u)};
+}
 
-    for (uint8_t path_index = 0; path_index < drawing.path_count; ++path_index) {
-        const FacePath& path = drawing.paths[path_index];
-        // Masked occluders can intentionally extend above the face. Their
-        // visible coverage is bounded by the ordinary face mask, already
-        // represented by the remaining paths.
-        if (path.masked_occluder) continue;
-        margin = std::max(margin, (path.style.stroke ? path.style.stroke_width * 0.5f : 0.0f) + 2.0f);
-        for (uint8_t index = 0; index < path.command_count; ++index) {
-            const PathCommand& command = path.commands[index];
-            // Only the control points that belong to this command define the
-            // hull; unused fields are zero-initialised.
-            const Vec2 points[3] = {command.first, command.second, command.end};
-            const uint8_t count =
-                command.type == PathCommandType::Cubic
-                    ? 3
-                    : ((command.type == PathCommandType::Move || command.type == PathCommandType::Line) ? 1 : 0);
-            for (uint8_t point_index = 0; point_index < count; ++point_index) {
-                const Vec2& value = points[point_index];
-                if (!any_point) {
-                    low_x     = value.x;
-                    low_y     = value.y;
-                    high_x    = value.x;
-                    high_y    = value.y;
-                    any_point = true;
-                } else {
-                    low_x  = std::min(low_x, value.x);
-                    low_y  = std::min(low_y, value.y);
-                    high_x = std::max(high_x, value.x);
-                    high_y = std::max(high_y, value.y);
+uint16_t sourceOver(Color source, float opacity, uint16_t destination)
+{
+    const uint8_t alpha = static_cast<uint8_t>(std::lround(std::clamp(opacity, 0.0f, 1.0f) * 255.0f));
+    const Color behind = unpack(destination);
+    const Color result{
+        static_cast<uint8_t>((uint16_t(source.red) * alpha + uint16_t(behind.red) * (255u - alpha) + 127u) / 255u),
+        static_cast<uint8_t>((uint16_t(source.green) * alpha + uint16_t(behind.green) * (255u - alpha) + 127u) /
+                             255u),
+        static_cast<uint8_t>((uint16_t(source.blue) * alpha + uint16_t(behind.blue) * (255u - alpha) + 127u) / 255u)};
+    return opaque(result);
+}
+
+bool buildSegments(const FacePath& path, std::array<Segment, kMaxSegments>& segments, uint16_t& count)
+{
+    count = 0;
+    Vec2 current{};
+    Vec2 start{};
+    bool open = false;
+    const auto append = [&](Vec2 first, Vec2 second) {
+        if (count == segments.size()) return false;
+        segments[count++] = {first, second};
+        return true;
+    };
+    for (uint8_t index = 0; index < path.command_count; ++index) {
+        const PathCommand& command = path.commands[index];
+        switch (command.type) {
+            case PathCommandType::Move:
+                current = start = command.first;
+                open = true;
+                break;
+            case PathCommandType::Line:
+                if (!open || !append(current, command.first)) return false;
+                current = command.first;
+                break;
+            case PathCommandType::Cubic: {
+                if (!open) return false;
+                const Vec2 cubic_start = current;
+                for (uint8_t step = 1; step <= kCubicSteps; ++step) {
+                    const Vec2 next = cubic(cubic_start, command.first, command.second, command.end,
+                                            static_cast<float>(step) / static_cast<float>(kCubicSteps));
+                    if (!append(current, next)) return false;
+                    current = next;
                 }
+                break;
             }
+            case PathCommandType::Close:
+                if (open && !append(current, start)) return false;
+                open = false;
+                break;
         }
     }
+    return count >= 3;
+}
 
-    if (!any_point) {
-        return false;
+uint32_t geometryHash(const FacePath& path)
+{
+    uint32_t hash = 2166136261u;
+    const auto* bytes = reinterpret_cast<const uint8_t*>(path.commands.data());
+    for (size_t index = 0; index < size_t(path.command_count) * sizeof(PathCommand); ++index) {
+        hash = (hash ^ bytes[index]) * 16777619u;
     }
-
-    area.x1 = std::max<int32_t>(0, static_cast<int32_t>(std::floor(low_x - margin)));
-    area.y1 = std::max<int32_t>(0, static_cast<int32_t>(std::floor(low_y - margin)));
-    area.x2 = std::min<int32_t>(kCanvasWidth - 1, static_cast<int32_t>(std::ceil(high_x + margin)));
-    area.y2 = std::min<int32_t>(kCanvasHeight - 1, static_cast<int32_t>(std::ceil(high_y + margin)));
-    return area.x1 <= area.x2 && area.y1 <= area.y2;
+    return (hash ^ path.command_count) * 16777619u;
 }
 
-void unite(lv_area_t& target, const lv_area_t& other)
+void buildCachedPath(const FacePath& path, CachedPath& cache)
 {
-    target.x1 = std::min(target.x1, other.x1);
-    target.y1 = std::min(target.y1, other.y1);
-    target.x2 = std::max(target.x2, other.x2);
-    target.y2 = std::max(target.y2, other.y2);
+    cache = {};
+    cache.geometry_hash = geometryHash(path);
+    cache.valid = true;
+    std::array<Segment, kMaxSegments> segments{};
+    uint16_t segment_count = 0;
+    if (!buildSegments(path, segments, segment_count)) {
+        cache.overflow = true;
+        return;
+    }
+    std::array<float, kMaxSegments> intersections{};
+    for (int32_t y = 0; y < kCanvasHeight; ++y) {
+        const float scan_y = static_cast<float>(y) + 0.5f;
+        uint16_t count = 0;
+        for (uint16_t edge = 0; edge < segment_count; ++edge) {
+            const Segment& segment = segments[edge];
+            if ((segment.first.y > scan_y) == (segment.second.y > scan_y)) continue;
+            const float value = segment.first.x + (segment.second.x - segment.first.x) * (scan_y - segment.first.y) /
+                                                      (segment.second.y - segment.first.y);
+            uint16_t insertion = count++;
+            while (insertion > 0 && intersections[insertion - 1] > value) {
+                intersections[insertion] = intersections[insertion - 1];
+                --insertion;
+            }
+            intersections[insertion] = value;
+        }
+        for (uint16_t pair = 0; pair + 1 < count; pair += 2) {
+            const int32_t first = std::max<int32_t>(0, static_cast<int32_t>(std::ceil(intersections[pair] - 0.5f)));
+            const int32_t last = std::min<int32_t>(kCanvasWidth - 1,
+                                                   static_cast<int32_t>(std::ceil(intersections[pair + 1] - 0.5f)) - 1);
+            if (first > last) continue;
+            uint8_t& span_count = cache.counts[y];
+            if (span_count == kMaxCachedSpansPerRow) {
+                cache.overflow = true;
+                return;
+            }
+            cache.rows[y][span_count++] = {static_cast<int16_t>(first), static_cast<int16_t>(last)};
+        }
+    }
 }
 
-void expand(lv_area_t& area)
+template <typename Paint>
+void rasterizeBinary(const FacePath& path, CachedPath& cache, const lv_area_t& clip, Paint&& paint)
 {
-    area.x1 = std::max<int32_t>(0, area.x1 - 1);
-    area.y1 = std::max<int32_t>(0, area.y1 - 1);
-    area.x2 = std::min<int32_t>(kCanvasWidth - 1, area.x2 + 1);
-    area.y2 = std::min<int32_t>(kCanvasHeight - 1, area.y2 + 1);
+    if (!path.style.fill || path.style.opacity <= 0.0f) return;
+    if (!cache.valid || cache.geometry_hash != geometryHash(path)) buildCachedPath(path, cache);
+    if (cache.overflow) return;
+    for (int32_t y = clip.y1; y <= clip.y2; ++y) {
+        for (uint8_t index = 0; index < cache.counts[y]; ++index) {
+            const CachedSpan& span = cache.rows[y][index];
+            const int32_t first = std::max<int32_t>(clip.x1, span.first);
+            const int32_t last = std::min<int32_t>(clip.x2, span.last);
+            for (int32_t x = first; x <= last; ++x) paint(x, y);
+        }
+    }
 }
-
-#endif
 
 }  // namespace
 
@@ -316,68 +265,25 @@ LvglFaceRenderer::LvglFaceRenderer(lv_obj_t* parent)
     lv_obj_set_size(canvas_, static_cast<lv_coord_t>(kDesignWidth), static_cast<lv_coord_t>(kDesignHeight));
     lv_obj_align(canvas_, LV_ALIGN_CENTER, 0, 0);
     lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
-    // The canvas is the frontmost face object. Bubble its click event to the
-    // full-screen panel, whose LVGL callback only records a generic ScreenTap.
     lv_obj_add_flag(canvas_, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(canvas_, LV_OBJ_FLAG_EVENT_BUBBLE);
 
-#if LV_USE_VECTOR_GRAPHIC
-    // An ARGB8888 canvas lets the vector engine rasterize straight into the
-    // persistent buffer, so a frame never allocates a temporary surface. The
-    // 300 KiB buffer lives in PSRAM on the Pet Base board.
     draw_buffer_ = lv_draw_buf_create(static_cast<uint32_t>(kDesignWidth), static_cast<uint32_t>(kDesignHeight),
-                                      LV_COLOR_FORMAT_ARGB8888, LV_STRIDE_AUTO);
-    lv_canvas_set_draw_buf(canvas_, draw_buffer_);
-
-    // A persistent transparent coverage buffer records every ordinary face
-    // path. Eyelids are then drawn through it, so their large moving rectangles
-    // can never paint beyond the rendered face.
-    mask_canvas_ = lv_canvas_create(parent);
-    lv_obj_set_size(mask_canvas_, static_cast<lv_coord_t>(kDesignWidth), static_cast<lv_coord_t>(kDesignHeight));
-    lv_obj_add_flag(mask_canvas_, LV_OBJ_FLAG_HIDDEN);
-    mask_draw_buffer_ = lv_draw_buf_create(static_cast<uint32_t>(kDesignWidth), static_cast<uint32_t>(kDesignHeight),
-                                           LV_COLOR_FORMAT_ARGB8888, LV_STRIDE_AUTO);
-    lv_canvas_set_draw_buf(mask_canvas_, mask_draw_buffer_);
-
-    // A second alpha target preserves each authored lid's actual silhouette
-    // (including rotation) before it is intersected with the face coverage.
-    occluder_canvas_ = lv_canvas_create(parent);
-    lv_obj_set_size(occluder_canvas_, static_cast<lv_coord_t>(kDesignWidth), static_cast<lv_coord_t>(kDesignHeight));
-    lv_obj_add_flag(occluder_canvas_, LV_OBJ_FLAG_HIDDEN);
-    occluder_draw_buffer_ =
-        lv_draw_buf_create(static_cast<uint32_t>(kDesignWidth), static_cast<uint32_t>(kDesignHeight),
-                           LV_COLOR_FORMAT_ARGB8888, LV_STRIDE_AUTO);
-    lv_canvas_set_draw_buf(occluder_canvas_, occluder_draw_buffer_);
-
-    clearArea({0, 0, kCanvasWidth - 1, kCanvasHeight - 1}, drawing_background_);
-    clearMaskArea({0, 0, kCanvasWidth - 1, kCanvasHeight - 1});
-    clearOccluderArea({0, 0, kCanvasWidth - 1, kCanvasHeight - 1});
+                                      LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
+    coverage_buffer_ = lv_draw_buf_create(static_cast<uint32_t>(kDesignWidth), static_cast<uint32_t>(kDesignHeight),
+                                          LV_COLOR_FORMAT_L8, LV_STRIDE_AUTO);
+    if (draw_buffer_ != nullptr) lv_canvas_set_draw_buf(canvas_, draw_buffer_);
+    drawing_background_ = {248, 245, 237};
+    if (draw_buffer_ != nullptr) clearArea({0, 0, kCanvasWidth - 1, kCanvasHeight - 1}, drawing_background_);
+    if (coverage_buffer_ != nullptr) clearCoverageArea({0, 0, kCanvasWidth - 1, kCanvasHeight - 1});
     lv_obj_invalidate(canvas_);
-#endif
 }
 
 LvglFaceRenderer::~LvglFaceRenderer()
 {
-#if LV_USE_VECTOR_GRAPHIC
-    if (occluder_draw_buffer_) {
-        lv_draw_buf_destroy(occluder_draw_buffer_);
-    }
-    if (mask_draw_buffer_) {
-        lv_draw_buf_destroy(mask_draw_buffer_);
-    }
-    if (draw_buffer_) {
-        lv_draw_buf_destroy(draw_buffer_);
-    }
-#endif
-    if (occluder_canvas_) {
-        lv_obj_delete(occluder_canvas_);
-    }
-    if (mask_canvas_) {
-        lv_obj_delete(mask_canvas_);
-    }
-    if (canvas_) {
-        lv_obj_delete(canvas_);
-    }
+    if (coverage_buffer_ != nullptr) lv_draw_buf_destroy(coverage_buffer_);
+    if (draw_buffer_ != nullptr) lv_draw_buf_destroy(draw_buffer_);
+    if (canvas_ != nullptr) lv_obj_delete(canvas_);
 }
 
 void LvglFaceRenderer::render(const FacePose& pose)
@@ -385,270 +291,123 @@ void LvglFaceRenderer::render(const FacePose& pose)
     render(buildFaceDrawing(pose));
 }
 
+void LvglFaceRenderer::clearArea(const lv_area_t& area, Color color)
+{
+    const uint32_t stride = draw_buffer_->header.stride / 2;
+    auto* pixels = reinterpret_cast<uint16_t*>(draw_buffer_->data);
+    for (int32_t y = area.y1; y <= area.y2; ++y) {
+        uint16_t* row = pixels + static_cast<size_t>(y) * stride + static_cast<size_t>(area.x1);
+        std::fill(row, row + area.x2 - area.x1 + 1, opaque(color));
+    }
+}
+
+void LvglFaceRenderer::clearCoverageArea(const lv_area_t& area)
+{
+    const uint32_t stride = coverage_buffer_->header.stride;
+    auto* pixels = reinterpret_cast<uint8_t*>(coverage_buffer_->data);
+    for (int32_t y = area.y1; y <= area.y2; ++y) {
+        uint8_t* row = pixels + static_cast<size_t>(y) * stride + static_cast<size_t>(area.x1);
+        std::fill(row, row + area.x2 - area.x1 + 1, uint8_t{0});
+    }
+}
+
 void LvglFaceRenderer::render(const FaceDrawing& drawing)
 {
-#if LV_USE_VECTOR_GRAPHIC
     last_stage_metrics_ = {};
-    lv_area_t ink_area{};
-    const bool has_ink = drawing.path_count > 0 && bounds(drawing, ink_area);
+    if (draw_buffer_ == nullptr || coverage_buffer_ == nullptr || drawing.path_count == 0 ||
+        drawing.path_count > kMaxFacePaths)
+        return;
 
-    // Repainting only the ink region keeps the PSRAM write traffic low enough
-    // for 30 fps; a full 320 x 240 canvas clear alone costs about 20 ms.
     lv_area_t dirty{};
-    bool has_dirty                = false;
+    bool has_dirty = false;
+    if (!previous_drawing_valid_) {
+        has_dirty = drawingBounds(drawing, dirty);
+    } else {
+        const uint8_t count = std::max(drawing.path_count, previous_drawing_.path_count);
+        for (uint8_t index = 0; index < count; ++index) {
+            const bool has_current = index < drawing.path_count;
+            const bool has_previous = index < previous_drawing_.path_count;
+            if (has_current && has_previous &&
+                std::memcmp(&drawing.paths[index], &previous_drawing_.paths[index], sizeof(FacePath)) == 0)
+                continue;
+            lv_area_t path_area{};
+            if (has_current && pathArea(drawing.paths[index], path_area)) include(path_area, dirty, has_dirty);
+            if (has_previous && pathArea(previous_drawing_.paths[index], path_area)) include(path_area, dirty, has_dirty);
+        }
+    }
     const bool background_changed = drawing.background.red != drawing_background_.red ||
                                     drawing.background.green != drawing_background_.green ||
                                     drawing.background.blue != drawing_background_.blue;
     if (background_changed) {
-        // The persistent canvas was initially cleared with its default colour.
-        // A new preset background therefore has to repaint every device pixel,
-        // not only the current face ink region.
-        dirty     = {0, 0, kCanvasWidth - 1, kCanvasHeight - 1};
+        dirty = {0, 0, kCanvasWidth - 1, kCanvasHeight - 1};
         has_dirty = true;
-    } else if (!previous_drawing_valid_) {
-        if (has_ink) {
-            dirty     = ink_area;
-            has_dirty = true;
-        }
-    } else {
-        const uint8_t count = std::max(drawing.path_count, previous_drawing_.path_count);
-        for (uint8_t index = 0; index < count; ++index) {
-            const bool has_current  = index < drawing.path_count;
-            const bool has_previous = index < previous_drawing_.path_count;
-            if (has_current && has_previous && same(drawing.paths[index], previous_drawing_.paths[index])) continue;
-            if (has_current && has_previous &&
-                includeOccluderDelta(previous_drawing_.paths[index], drawing.paths[index], dirty, has_dirty))
-                continue;
-            if (has_current) includePathArea(drawing.paths[index], dirty, has_dirty);
-            if (has_previous) includePathArea(previous_drawing_.paths[index], dirty, has_dirty);
-        }
     }
+    if (!has_dirty) return;
 
-    const bool needs_occluder_mask = has_ink && needsOccluderMask(drawing);
-    std::array<int16_t, kMaxFacePaths> layers{};
-    uint8_t layer_count = 0;
-    for (uint8_t path_index = 0; path_index < drawing.path_count; ++path_index) {
-        const int16_t candidate = drawing.paths[path_index].layer;
-        uint8_t insertion = 0;
-        while (insertion < layer_count && layers[insertion] < candidate) ++insertion;
-        if (insertion < layer_count && layers[insertion] == candidate) continue;
-        for (uint8_t move = layer_count; move > insertion; --move) layers[move] = layers[move - 1];
-        layers[insertion] = candidate;
-        ++layer_count;
-    }
-    if (has_dirty) {
-        expand(dirty);
-        int64_t started_us = esp_timer_get_time();
-        clearArea(dirty, drawing.background);
-        if (needs_occluder_mask) {
-            clearMaskArea(dirty);
-            clearOccluderArea(dirty);
-        }
-        last_stage_metrics_.clear_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
-        if (has_ink) {
-            if (needs_occluder_mask) {
-                started_us = esp_timer_get_time();
-                drawInk(drawing, dirty, true);
-                last_stage_metrics_.coverage_us = static_cast<uint32_t>(esp_timer_get_time() - started_us);
-            }
-            for (uint8_t layer_index = 0; layer_index < layer_count; ++layer_index) {
-                started_us = esp_timer_get_time();
-                drawInk(drawing, dirty, false, layers[layer_index]);
-                last_stage_metrics_.ink_us += static_cast<uint32_t>(esp_timer_get_time() - started_us);
-                if (needs_occluder_mask) {
-                    started_us = esp_timer_get_time();
-                    drawMaskedOccluders(drawing, dirty, layers[layer_index]);
-                    last_stage_metrics_.occluder_us += static_cast<uint32_t>(esp_timer_get_time() - started_us);
-                }
-            }
-        }
-        lv_obj_invalidate_area(canvas_, &dirty);
-    }
+    dirty.x1 = std::max<int32_t>(0, dirty.x1 - 1);
+    dirty.y1 = std::max<int32_t>(0, dirty.y1 - 1);
+    dirty.x2 = std::min<int32_t>(kCanvasWidth - 1, dirty.x2 + 1);
+    dirty.y2 = std::min<int32_t>(kCanvasHeight - 1, dirty.y2 + 1);
 
-    previous_drawing_       = drawing;
-    previous_drawing_valid_ = true;
-    drawing_background_     = drawing.background;
-#else
-    lv_canvas_fill_bg(canvas_, toLvColor(drawing.background), LV_OPA_COVER);
-    lv_obj_invalidate(canvas_);
-#endif
-}
+    int64_t started = esp_timer_get_time();
+    clearArea(dirty, drawing.background);
+    clearCoverageArea(dirty);
+    last_stage_metrics_.clear_us = static_cast<uint32_t>(esp_timer_get_time() - started);
 
-#if LV_USE_VECTOR_GRAPHIC
-
-void LvglFaceRenderer::clearArea(const lv_area_t& area, Color color)
-{
-    const uint32_t pixel  = (0xFFu << 24) | (static_cast<uint32_t>(color.red) << 16) |
-                            (static_cast<uint32_t>(color.green) << 8) | static_cast<uint32_t>(color.blue);
-    const uint32_t stride = draw_buffer_->header.stride / 4;
-    auto* pixels          = reinterpret_cast<uint32_t*>(draw_buffer_->data);
-
-    for (int32_t y = area.y1; y <= area.y2; ++y) {
-        uint32_t* row = pixels + static_cast<size_t>(y) * stride + static_cast<size_t>(area.x1);
-        std::fill(row, row + (area.x2 - area.x1 + 1), pixel);
-    }
-    // The canvas resides in PSRAM. Direct CPU writes must be made visible to
-    // the display path just as lv_canvas_fill_bg() does for a full canvas.
-    lv_draw_buf_flush_cache(draw_buffer_, &area);
-}
-
-void LvglFaceRenderer::clearMaskArea(const lv_area_t& area)
-{
-    const uint32_t stride = mask_draw_buffer_->header.stride / 4;
-    auto* pixels          = reinterpret_cast<uint32_t*>(mask_draw_buffer_->data);
-    for (int32_t y = area.y1; y <= area.y2; ++y) {
-        uint32_t* row = pixels + static_cast<size_t>(y) * stride + static_cast<size_t>(area.x1);
-        std::fill(row, row + (area.x2 - area.x1 + 1), 0u);
-    }
-    lv_draw_buf_flush_cache(mask_draw_buffer_, &area);
-}
-
-void LvglFaceRenderer::clearOccluderArea(const lv_area_t& area)
-{
-    const uint32_t stride = occluder_draw_buffer_->header.stride / 4;
-    auto* pixels          = reinterpret_cast<uint32_t*>(occluder_draw_buffer_->data);
-    for (int32_t y = area.y1; y <= area.y2; ++y) {
-        uint32_t* row = pixels + static_cast<size_t>(y) * stride + static_cast<size_t>(area.x1);
-        std::fill(row, row + (area.x2 - area.x1 + 1), 0u);
-    }
-    lv_draw_buf_flush_cache(occluder_draw_buffer_, &area);
-}
-
-void LvglFaceRenderer::drawInk(const FaceDrawing& drawing, const lv_area_t& area, bool mask_only, int16_t path_layer)
-{
-    lv_layer_t layer;
-    lv_canvas_init_layer(mask_only ? mask_canvas_ : canvas_, &layer);
-    layer._clip_area    = area;
-    layer.phy_clip_area = area;
-
-    lv_draw_vector_dsc_t* descriptor = lv_draw_vector_dsc_create(&layer);
-    for (uint8_t index = 0; index < drawing.path_count; ++index) {
-        const FacePath& path = drawing.paths[index];
-        if (path.masked_occluder || (!mask_only && path.layer != path_layer)) continue;
-        lv_area_t path_area{};
-        if (pathArea(path, path_area) && intersects(path_area, area)) {
-            submitPath(descriptor, path, mask_only);
-        }
-        // The coverage layer is the first ordinary path (the face shell),
-        // whether or not this particular dirty band intersects it.
-        if (mask_only) break;
-    }
-    // The first ordinary path is the authored outer face silhouette. It is the
-    // exact colour mask needed by the lids: eyes, pupils, whiskers, and blush
-    // are inside it, while a lid must never reveal outside it. Rasterising that
-    // one contour avoids duplicating every interior vector path each frame.
-    // Normal drawing still submits every ordinary path in painter order.
-    lv_draw_vector(descriptor);
-    lv_canvas_finish_layer(mask_only ? mask_canvas_ : canvas_, &layer);
-    lv_draw_vector_dsc_delete(descriptor);
-}
-
-void LvglFaceRenderer::drawMaskedOccluders(const FaceDrawing& drawing, const lv_area_t& area, int16_t layer)
-{
-    bool has_occluder = false;
-    for (uint8_t index = 0; index < drawing.path_count; ++index)
-        has_occluder |= drawing.paths[index].masked_occluder && drawing.paths[index].layer == layer;
-    if (!has_occluder) return;
-    clearOccluderArea(area);
-    // Rasterize each authored lid into an alpha target first. The old fast
-    // path used its control-point bounding box, which turned a rotated sleepy
-    // lid back into an upright rectangle.
-    lv_layer_t vector_layer;
-    lv_canvas_init_layer(occluder_canvas_, &vector_layer);
-    vector_layer._clip_area                 = area;
-    vector_layer.phy_clip_area              = area;
-    lv_draw_vector_dsc_t* descriptor = lv_draw_vector_dsc_create(&vector_layer);
-    for (uint8_t index = 0; index < drawing.path_count; ++index) {
-        const FacePath& path = drawing.paths[index];
-        if (!path.masked_occluder || path.layer != layer) continue;
-        lv_area_t path_area{};
-        if (pathArea(path, path_area) && intersects(path_area, area)) submitPath(descriptor, path, true);
-    }
-    lv_draw_vector(descriptor);
-    lv_canvas_finish_layer(occluder_canvas_, &vector_layer);
-    lv_draw_vector_dsc_delete(descriptor);
-
-    const uint32_t destination_stride = draw_buffer_->header.stride / 4;
-    const uint32_t mask_stride        = mask_draw_buffer_->header.stride / 4;
-    const uint32_t occluder_stride    = occluder_draw_buffer_->header.stride / 4;
-    auto* destination                 = reinterpret_cast<uint32_t*>(draw_buffer_->data);
-    const auto* mask                  = reinterpret_cast<const uint32_t*>(mask_draw_buffer_->data);
-    const auto* occluder              = reinterpret_cast<const uint32_t*>(occluder_draw_buffer_->data);
-    Color face_color{};
+    uint8_t shell_index = drawing.path_count;
     for (uint8_t index = 0; index < drawing.path_count; ++index) {
         if (!drawing.paths[index].masked_occluder) {
-            face_color = drawing.paths[index].style.color;
+            shell_index = index;
             break;
         }
     }
+    if (shell_index == drawing.path_count) return;
+    const FacePath* shell = &drawing.paths[shell_index];
 
-    bool wrote = false;
-    for (int32_t y = area.y1; y <= area.y2; ++y) {
-        uint32_t* destination_row = destination + static_cast<size_t>(y) * destination_stride;
-        const uint32_t* mask_row  = mask + static_cast<size_t>(y) * mask_stride;
-        const uint32_t* lid_row   = occluder + static_cast<size_t>(y) * occluder_stride;
-        for (int32_t x = area.x1; x <= area.x2; ++x) {
-            const uint8_t lid_alpha  = static_cast<uint8_t>(lid_row[x] >> 24u);
-            const uint8_t mask_alpha = static_cast<uint8_t>(mask_row[x] >> 24u);
-            // Occlusion is binary by design. A lid must hide an eye, not
-            // translucently blend face paint and dark feature pixels. Keep the
-            // antialiased outer face contour from the original shell by only
-            // replacing fully covered face pixels.
-            if (lid_alpha == 0 || mask_alpha != LV_OPA_COVER) continue;
-            destination_row[x] = 0xff000000u | (uint32_t(face_color.red) << 16u) |
-                                 (uint32_t(face_color.green) << 8u) | face_color.blue;
-            wrote = true;
-        }
-    }
-    if (wrote) lv_draw_buf_flush_cache(draw_buffer_, &area);
-}
+    const uint32_t coverage_stride = coverage_buffer_->header.stride;
+    auto* coverage = reinterpret_cast<uint8_t*>(coverage_buffer_->data);
+    started = esp_timer_get_time();
+    rasterizeBinary(*shell, s_cached_paths[shell_index], dirty, [&](int32_t x, int32_t y) {
+        coverage[static_cast<size_t>(y) * coverage_stride + static_cast<size_t>(x)] = 0xffu;
+    });
+    last_stage_metrics_.coverage_us = static_cast<uint32_t>(esp_timer_get_time() - started);
 
-void LvglFaceRenderer::submitPath(lv_draw_vector_dsc_t* descriptor, const FacePath& path, bool mask_only)
-{
-    lv_vector_path_t* vector_path = lv_vector_path_create(LV_VECTOR_PATH_QUALITY_HIGH);
+    std::array<uint8_t, kMaxFacePaths> order{};
+    for (uint8_t index = 0; index < drawing.path_count; ++index) order[index] = index;
+    std::stable_sort(order.begin(), order.begin() + drawing.path_count,
+                     [&](uint8_t first, uint8_t second) { return drawing.paths[first].layer < drawing.paths[second].layer; });
 
-    for (uint8_t index = 0; index < path.command_count; ++index) {
-        const PathCommand& command = path.commands[index];
-        switch (command.type) {
-            case PathCommandType::Move: {
-                const lv_fpoint_t value = point(command.first);
-                lv_vector_path_move_to(vector_path, &value);
-                break;
-            }
-            case PathCommandType::Line: {
-                const lv_fpoint_t value = point(command.first);
-                lv_vector_path_line_to(vector_path, &value);
-                break;
-            }
-            case PathCommandType::Cubic: {
-                const lv_fpoint_t first  = point(command.first);
-                const lv_fpoint_t second = point(command.second);
-                const lv_fpoint_t end    = point(command.end);
-                lv_vector_path_cubic_to(vector_path, &first, &second, &end);
-                break;
-            }
-            case PathCommandType::Close:
-                lv_vector_path_close(vector_path);
-                break;
+    const uint32_t destination_stride = draw_buffer_->header.stride / 2;
+    auto* destination = reinterpret_cast<uint16_t*>(draw_buffer_->data);
+    const Color face_color = shell->style.color;
+    for (uint8_t ordered = 0; ordered < drawing.path_count; ++ordered) {
+        const FacePath& path = drawing.paths[order[ordered]];
+        lv_area_t path_area{};
+        if (!pathArea(path, path_area) || !intersects(path_area, dirty)) continue;
+        started = esp_timer_get_time();
+        if (path.masked_occluder) {
+            rasterizeBinary(path, s_cached_paths[order[ordered]], dirty, [&](int32_t x, int32_t y) {
+                const size_t offset = static_cast<size_t>(y) * destination_stride + static_cast<size_t>(x);
+                if (coverage[static_cast<size_t>(y) * coverage_stride + static_cast<size_t>(x)] != 0)
+                    destination[offset] = opaque(face_color);
+            });
+            last_stage_metrics_.occluder_us += static_cast<uint32_t>(esp_timer_get_time() - started);
+        } else {
+            rasterizeBinary(path, s_cached_paths[order[ordered]], dirty, [&](int32_t x, int32_t y) {
+                const size_t offset = static_cast<size_t>(y) * destination_stride + static_cast<size_t>(x);
+                destination[offset] = path.style.opacity >= 1.0f ? opaque(path.style.color)
+                                                                 : sourceOver(path.style.color, path.style.opacity,
+                                                                              destination[offset]);
+            });
+            last_stage_metrics_.ink_us += static_cast<uint32_t>(esp_timer_get_time() - started);
         }
     }
 
-    if (mask_only) {
-        PathStyle mask_style = path.style;
-        mask_style.color     = {255, 255, 255};
-        configure(descriptor, mask_style);
-    } else {
-        configure(descriptor, path.style);
-    }
-    lv_draw_vector_dsc_add_path(descriptor, vector_path);
-    lv_vector_path_delete(vector_path);
-}
-
-#endif
-
-lv_color_t LvglFaceRenderer::toLvColor(Color color)
-{
-    return lv_color_make(color.red, color.green, color.blue);
+    lv_draw_buf_flush_cache(draw_buffer_, &dirty);
+    lv_obj_invalidate_area(canvas_, &dirty);
+    previous_drawing_       = drawing;
+    previous_drawing_valid_ = true;
+    drawing_background_     = drawing.background;
 }
 
 }  // namespace pet::face

@@ -237,6 +237,8 @@ bool initializeFaceAnimation(const FacePresetDefinition& preset, const FacePrese
     result.default_goal              = default_goal;
     // Boot has no prior rendered state to hand off from.
     result.transition_guard_active   = false;
+    result.last_evaluation            = base;
+    result.last_evaluation_valid      = true;
     result.initialized                = true;
     runtime             = result;
     return true;
@@ -269,7 +271,8 @@ bool advanceFaceAnimation(const FacePresetDefinition& preset, float delta_second
     runtime.elapsed_ms += delta_ms;
     if (runtime.active_goal != runtime.default_goal && runtime.active_goal->duration_ms > 0 &&
         runtime.elapsed_ms >= runtime.active_goal->duration_ms &&
-        !activateGoal(*runtime.default_goal, preset, evaluation, runtime))
+        !activateGoal(*runtime.default_goal, preset,
+                      runtime.last_evaluation_valid ? runtime.last_evaluation : evaluation, runtime))
         return false;
     if (!resolvePrograms(runtime)) return false;
     bool pose_changed = false;
@@ -285,6 +288,10 @@ bool advanceFaceAnimation(const FacePresetDefinition& preset, float delta_second
                                   runtime.transition_guard_count, eased, evaluation, &guard_changed))
             return false;
         if (progress >= 1.0f) runtime.transition_guard_active = false;
+    }
+    if (pose_ok) {
+        runtime.last_evaluation       = evaluation;
+        runtime.last_evaluation_valid = true;
     }
     if (changed != nullptr) *changed = pose_changed || guard_changed;
     return pose_ok;

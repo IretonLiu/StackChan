@@ -80,6 +80,11 @@ struct FaceAnimationRuntime {
     uint8_t transition_guard_count      = 0;
     uint32_t transition_guard_elapsed_ms = 0;
     bool transition_guard_active         = false;
+    // The app rebuilds `evaluation` from authored base nodes before every
+    // advance. Keep the last rendered result so an automatic goal completion
+    // can hand off from Alert/Sleepy/etc., not briefly from neutral base.
+    FacePresetEvaluation last_evaluation{};
+    bool last_evaluation_valid = false;
     const FaceAnimationGoalDefinition* active_goal  = nullptr;
     const FaceAnimationGoalDefinition* default_goal = nullptr;
     uint32_t elapsed_ms                             = 0;
