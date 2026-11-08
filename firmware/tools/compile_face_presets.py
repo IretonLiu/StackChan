@@ -418,6 +418,9 @@ def parse_animations(value, nodes, poses, where):
                         fail(track_where + ".source.easing", "must be linear or smoothstep")
                     if (capture_start or linked_terminal) and loop:
                         fail(track_where, "capture_start and linked_terminal require a non-looping program")
+                    if not loop and not capture_start:
+                        fail(track_where + ".capture_start",
+                             "non-looping keyframe tracks must capture their live transition start")
                     if linked_terminal:
                         if parsed_keyframes[-1][0] != duration:
                             fail(track_where + ".source.keyframes", "linked terminal key must end at program duration")

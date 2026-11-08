@@ -56,6 +56,10 @@ struct FacePoseRuntime {
 [[nodiscard]] bool selectFacePose(const FacePresetDefinition& preset, std::string_view pose_id,
                                   const FacePresetEvaluation& base, FacePoseRuntime& runtime);
 
+/** Reads a validated scalar channel from the current rendered evaluation. */
+[[nodiscard]] bool readFacePoseChannel(const FacePresetEvaluation& evaluation, uint8_t node_index,
+                                       FacePoseChannel channel, uint8_t element_index, float& value);
+
 /**
  * Advances all selected targets and writes them to `evaluation`.
  *
@@ -67,5 +71,13 @@ struct FacePoseRuntime {
  */
 [[nodiscard]] bool advanceFacePose(FacePoseRuntime& runtime, float delta_seconds, FacePresetEvaluation& evaluation,
                                    bool* changed = nullptr);
+
+/**
+ * Blends currently evaluated pose channels from `captured_values` toward their
+ * authored result. The operation is geometry-validated and allocation-free.
+ */
+[[nodiscard]] bool blendFacePoseOutputs(const FacePoseRuntime& runtime, const float* captured_values,
+                                        uint8_t captured_count, float amount,
+                                        FacePresetEvaluation& evaluation, bool* changed = nullptr);
 
 }  // namespace pet::preset

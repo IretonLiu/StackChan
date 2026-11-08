@@ -11,6 +11,8 @@
 
 namespace pet::preset {
 
+inline constexpr uint32_t kFaceTransitionGuardDurationMs = 120;
+
 enum class FaceMotionSource : uint8_t {
     Keyframes,
     Sine,
@@ -70,6 +72,11 @@ struct FaceAnimationRuntime {
     std::array<FacePoseRuntimeTarget, kMaxFacePoseTargets> pose_baseline{};
     // Fixed, allocation-free captured starts for every possible active track.
     std::array<std::array<float, kMaxFaceMotionTracks>, kMaxFaceMotionPrograms> captured_starts{};
+    // A generic handoff envelope protects every destination pose channel,
+    // including channels not covered by an authored transition track.
+    std::array<float, kMaxFacePoseTargets> transition_guard_starts{};
+    uint32_t transition_guard_elapsed_ms = 0;
+    bool transition_guard_active         = false;
     const FaceAnimationGoalDefinition* active_goal  = nullptr;
     const FaceAnimationGoalDefinition* default_goal = nullptr;
     uint32_t elapsed_ms                             = 0;

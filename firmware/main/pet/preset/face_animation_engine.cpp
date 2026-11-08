@@ -47,8 +47,16 @@ bool activateGoal(const FaceAnimationGoalDefinition& goal, const FacePresetDefin
                   const FacePresetEvaluation& current, FaceAnimationRuntime& runtime)
 {
     if (!validGoal(goal) || !selectFacePose(preset, goal.pose_id, current, runtime.pose)) return false;
-    runtime.active_goal = &goal;
-    runtime.elapsed_ms  = 0;
+    runtime.active_goal                    = &goal;
+    runtime.elapsed_ms                     = 0;
+    runtime.transition_guard_elapsed_ms    = 0;
+    runtime.transition_guard_active        = true;
+    for (uint8_t index = 0; index < runtime.pose.target_count; ++index) {
+        const FacePoseRuntimeTarget& target = runtime.pose.targets[index];
+        if (!readFacePoseChannel(current, target.node_index, target.channel, target.element_index,
+                                 runtime.transition_guard_starts[index]))
+            return false;
+    }
     for (uint8_t program_index = 0; program_index < goal.program_count; ++program_index) {
         const FaceMotionProgramDefinition& program = goal.programs[program_index];
         if (program.track_count > kMaxFaceMotionTracks || program.tracks == nullptr) return false;
@@ -63,7 +71,9 @@ bool activateGoal(const FaceAnimationGoalDefinition& goal, const FacePresetDefin
             }
             // Validation guarantees every track is declared by the goal pose.
             if (target_index == runtime.pose.target_count) return false;
-            runtime.captured_starts[program_index][track_index] = runtime.pose.targets[target_index].state.value;
+            if (!readFacePoseChannel(current, track.node_index, track.channel, track.element_index,
+                                     runtime.captured_starts[program_index][track_index]))
+                return false;
         }
     }
     for (uint8_t index = 0; index < runtime.pose.target_count; ++index) {
@@ -195,8 +205,10 @@ bool initializeFaceAnimation(const FacePresetDefinition& preset, const FacePrese
     FaceAnimationRuntime result{};
     result.pose.response_function = runtime.pose.response_function;
     if (result.pose.response_function == nullptr || !activateGoal(*default_goal, preset, base, result)) return false;
-    result.default_goal = default_goal;
-    result.initialized  = true;
+    result.default_goal              = default_goal;
+    // Boot has no prior rendered state to hand off from.
+    result.transition_guard_active   = false;
+    result.initialized                = true;
     runtime             = result;
     return true;
 }
@@ -231,7 +243,22 @@ bool advanceFaceAnimation(const FacePresetDefinition& preset, float delta_second
         !activateGoal(*runtime.default_goal, preset, evaluation, runtime))
         return false;
     if (!resolvePrograms(runtime)) return false;
-    return advanceFacePose(runtime.pose, delta_seconds, evaluation, changed);
+    bool pose_changed = false;
+    const bool pose_ok = advanceFacePose(runtime.pose, delta_seconds, evaluation, &pose_changed);
+    bool guard_changed = false;
+    if (runtime.transition_guard_active) {
+        const uint32_t delta_ms = static_cast<uint32_t>(delta_seconds * 1000.0f + 0.5f);
+        runtime.transition_guard_elapsed_ms += delta_ms;
+        const float progress = static_cast<float>(runtime.transition_guard_elapsed_ms) /
+                               static_cast<float>(kFaceTransitionGuardDurationMs);
+        const float eased = progress <= 0.0f ? 0.0f : (progress >= 1.0f ? 1.0f : smoothstep(progress));
+        if (!blendFacePoseOutputs(runtime.pose, runtime.transition_guard_starts.data(), runtime.pose.target_count,
+                                  eased, evaluation, &guard_changed))
+            return false;
+        if (progress >= 1.0f) runtime.transition_guard_active = false;
+    }
+    if (changed != nullptr) *changed = pose_changed || guard_changed;
+    return pose_ok;
 }
 
 }  // namespace pet::preset

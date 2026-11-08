@@ -60,7 +60,9 @@ void testCompiledTrackAndEventExpiry()
 
     assert(dispatchFaceAnimation(preset, FaceAnimationEvent::ScreenTap, evaluation, runtime));
     assert(advanceFaceAnimation(preset, 0.001f, evaluation, runtime));
-    assert(std::fabs(evaluation.nodes[0].transform.scale.y - 1.4f) < 0.0001f);
+    // The generic handoff guard starts at the visibly rendered blink value,
+    // rather than snapping directly to alert's pose target.
+    assert(std::fabs(evaluation.nodes[0].transform.scale.y - 0.1f) < 0.001f);
     assert(advanceFaceAnimation(preset, 0.11f, evaluation, runtime));
     assert(runtime.active_goal == runtime.default_goal);
 }

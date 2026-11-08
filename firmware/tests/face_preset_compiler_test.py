@@ -35,6 +35,18 @@ def make_concave(scene):
     polygon["edges"] = [{}, {}, {}, {}]
 
 
+def remove_transition_capture(scene):
+    for goal in scene["animations"]["goals"]:
+        for program in goal["programs"]:
+            if program["loop"]:
+                continue
+            for track in program["tracks"]:
+                if track["source"]["kind"] == "keyframes":
+                    track.pop("capture_start", None)
+                    return
+    raise AssertionError("fixture must contain a finite keyframe track")
+
+
 class FacePresetCompilerTest(unittest.TestCase):
     def compile(self, source, output):
         # The project contract now selects Kiwi v2. Include it alongside the
@@ -77,6 +89,8 @@ class FacePresetCompilerTest(unittest.TestCase):
             ("missing-poses", lambda value: value.pop("poses"), "must name a defined pose"),
             ("ambient-duration", lambda value: value["animations"]["goals"][0].update(events=[], duration_ms=1),
              "must be zero when no event activates the goal"),
+            ("uncaptured-transition", remove_transition_capture,
+             "must capture their live transition start"),
         ]
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
