@@ -1,0 +1,51 @@
+/*
+ * SPDX-License-Identifier: MIT
+ */
+#pragma once
+
+#include "face.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace pet::face {
+
+inline uint16_t packRgb565(Color color)
+{
+    return static_cast<uint16_t>(((uint16_t(color.red) & 0xf8u) << 8u) | ((uint16_t(color.green) & 0xfcu) << 3u) |
+                                 (uint16_t(color.blue) >> 3u));
+}
+
+inline Color unpackRgb565(uint16_t value)
+{
+    return {static_cast<uint8_t>(((value >> 11u) & 0x1fu) * 255u / 31u),
+            static_cast<uint8_t>(((value >> 5u) & 0x3fu) * 255u / 63u),
+            static_cast<uint8_t>((value & 0x1fu) * 255u / 31u)};
+}
+
+inline uint16_t sourceOverRgb565(Color source, float opacity, uint16_t destination)
+{
+    const uint8_t alpha = static_cast<uint8_t>(std::lround(std::clamp(opacity, 0.0f, 1.0f) * 255.0f));
+    if (alpha == 0) return destination;
+    if (alpha == 255) return packRgb565(source);
+    const Color behind = unpackRgb565(destination);
+    const Color result{
+        static_cast<uint8_t>((uint16_t(source.red) * alpha + uint16_t(behind.red) * (255u - alpha) + 127u) / 255u),
+        static_cast<uint8_t>((uint16_t(source.green) * alpha + uint16_t(behind.green) * (255u - alpha) + 127u) /
+                             255u),
+        static_cast<uint8_t>((uint16_t(source.blue) * alpha + uint16_t(behind.blue) * (255u - alpha) + 127u) / 255u)};
+    return packRgb565(result);
+}
+
+/**
+ * Apply a face-shell occluder after binary shell coverage has accepted it.
+ * Fully opaque lids overwrite eye pixels; authored fractional opacity is used
+ * only for intentional fades such as the waking eyelid animation.
+ */
+inline uint16_t compositeMaskedOccluderRgb565(Color face_color, float opacity, uint16_t destination)
+{
+    return sourceOverRgb565(face_color, opacity, destination);
+}
+
+}  // namespace pet::face

@@ -43,6 +43,11 @@ public:
     static bool consumeHeadInteraction(PetHeadInteraction interaction);
     static bool consumeShake();
 
+    // Pet behaviour is the only application-level source of servo movement.
+    // Angles are the board motion subsystem's tenths-of-a-degree units.
+    static void setHeadPose(int16_t yaw, int16_t pitch, uint16_t speed);
+    static void setServoPowerEnabled(bool enabled);
+
     // Temporary face-state brightness changes never persist user settings.
     static void setDisplayBrightness(uint8_t brightness);
     static uint8_t displayBrightness();

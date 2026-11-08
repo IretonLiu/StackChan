@@ -47,7 +47,6 @@ const pet::audio::SoundProgram* soundFor(pet::behaviour::PetFaceAnimationCommand
             return &pet::audio::builtInSound(Sound::Wake);
         case Command::None:
         case Command::HappyComplete:
-        case Command::WakeComplete:
             return nullptr;
     }
     return nullptr;
@@ -140,15 +139,15 @@ void AppPetBase::onOpen()
         return;
     }
     _face_presenter = std::make_unique<pet::face::LvglFacePresenter>(_panel->get(), _drawing_mailbox);
-    _behaviour.initialize(now);
+    // Establish a known inert electrical state before the behaviour state
+    // machine explicitly energizes and homes the head.
+    PetHardware::enterSafeIdle(kPetBlue);
+    applyBehaviourOutput(_behaviour.initialize(now));
     _screen_tapped.store(false, std::memory_order_release);
     _pose_dirty                    = false;
     _face_diagnostics.started_ms   = now;
     logFaceMemory("open");
 
-    // This image is a safe, inert starting point: no autonomous servo motion
-    // until the behaviour layer owns it.
-    PetHardware::enterSafeIdle(kPetBlue);
     _last_stackchan_update_ms = now;
     _last_face_update_ms      = now;
 }
@@ -305,6 +304,14 @@ void AppPetBase::onScreenTap(lv_event_t* event)
 
 void AppPetBase::applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutput& output)
 {
+    // Energize before sending a target. The behaviour state machine owns both
+    // decisions, while PetHardware is the only code that reaches the board.
+    if (output.servo_power_changed) {
+        PetHardware::setServoPowerEnabled(output.servo_power);
+    }
+    if (output.servo_move) {
+        PetHardware::setHeadPose(output.servo_yaw, output.servo_pitch, output.servo_speed);
+    }
     if (output.brightness_changed) {
         PetHardware::setDisplayBrightness(output.brightness);
     }

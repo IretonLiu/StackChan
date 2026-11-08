@@ -3,6 +3,7 @@
  */
 #include "lvgl_face_renderer.h"
 
+#include "face_pixel_compositor.h"
 #include "glyph_paths.h"
 
 #include <esp_attr.h>
@@ -120,31 +121,6 @@ bool drawingBounds(const FaceDrawing& drawing, lv_area_t& area)
         if (pathArea(drawing.paths[index], path_area)) include(path_area, area, any);
     }
     return any;
-}
-
-uint16_t opaque(Color color)
-{
-    return static_cast<uint16_t>(((uint16_t(color.red) & 0xf8u) << 8u) | ((uint16_t(color.green) & 0xfcu) << 3u) |
-                                 (uint16_t(color.blue) >> 3u));
-}
-
-Color unpack(uint16_t value)
-{
-    return {static_cast<uint8_t>(((value >> 11u) & 0x1fu) * 255u / 31u),
-            static_cast<uint8_t>(((value >> 5u) & 0x3fu) * 255u / 63u),
-            static_cast<uint8_t>((value & 0x1fu) * 255u / 31u)};
-}
-
-uint16_t sourceOver(Color source, float opacity, uint16_t destination)
-{
-    const uint8_t alpha = static_cast<uint8_t>(std::lround(std::clamp(opacity, 0.0f, 1.0f) * 255.0f));
-    const Color behind = unpack(destination);
-    const Color result{
-        static_cast<uint8_t>((uint16_t(source.red) * alpha + uint16_t(behind.red) * (255u - alpha) + 127u) / 255u),
-        static_cast<uint8_t>((uint16_t(source.green) * alpha + uint16_t(behind.green) * (255u - alpha) + 127u) /
-                             255u),
-        static_cast<uint8_t>((uint16_t(source.blue) * alpha + uint16_t(behind.blue) * (255u - alpha) + 127u) / 255u)};
-    return opaque(result);
 }
 
 bool buildSegments(const FacePath& path, std::array<Segment, kMaxSegments>& segments, uint16_t& count)
@@ -297,7 +273,7 @@ void LvglFaceRenderer::clearArea(const lv_area_t& area, Color color)
     auto* pixels = reinterpret_cast<uint16_t*>(draw_buffer_->data);
     for (int32_t y = area.y1; y <= area.y2; ++y) {
         uint16_t* row = pixels + static_cast<size_t>(y) * stride + static_cast<size_t>(area.x1);
-        std::fill(row, row + area.x2 - area.x1 + 1, opaque(color));
+        std::fill(row, row + area.x2 - area.x1 + 1, packRgb565(color));
     }
 }
 
@@ -388,16 +364,22 @@ void LvglFaceRenderer::render(const FaceDrawing& drawing)
         if (path.masked_occluder) {
             rasterizeBinary(path, s_cached_paths[order[ordered]], dirty, [&](int32_t x, int32_t y) {
                 const size_t offset = static_cast<size_t>(y) * destination_stride + static_cast<size_t>(x);
-                if (coverage[static_cast<size_t>(y) * coverage_stride + static_cast<size_t>(x)] != 0)
-                    destination[offset] = opaque(face_color);
+                if (coverage[static_cast<size_t>(y) * coverage_stride + static_cast<size_t>(x)] != 0) {
+                    // Eyelids normally overwrite the eye. During waking their
+                    // authored opacity fades to zero, so apply that authored
+                    // transparency rather than treating every non-zero spring
+                    // value as a fully closed lid.
+                    destination[offset] = compositeMaskedOccluderRgb565(face_color, path.style.opacity,
+                                                                          destination[offset]);
+                }
             });
             last_stage_metrics_.occluder_us += static_cast<uint32_t>(esp_timer_get_time() - started);
         } else {
             rasterizeBinary(path, s_cached_paths[order[ordered]], dirty, [&](int32_t x, int32_t y) {
                 const size_t offset = static_cast<size_t>(y) * destination_stride + static_cast<size_t>(x);
-                destination[offset] = path.style.opacity >= 1.0f ? opaque(path.style.color)
-                                                                 : sourceOver(path.style.color, path.style.opacity,
-                                                                              destination[offset]);
+                destination[offset] = path.style.opacity >= 1.0f
+                                          ? packRgb565(path.style.color)
+                                          : sourceOverRgb565(path.style.color, path.style.opacity, destination[offset]);
             });
             last_stage_metrics_.ink_us += static_cast<uint32_t>(esp_timer_get_time() - started);
         }

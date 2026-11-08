@@ -31,6 +31,15 @@ struct PetFaceBehaviourOutput {
     PetFaceAnimationCommand animation = PetFaceAnimationCommand::None;
     bool brightness_changed            = false;
     uint8_t brightness                 = 0;
+    // Servo effects are emitted by the same state machine as the face. The
+    // app is the only hardware caller and applies these commands through the
+    // PetHardware capability gateway.
+    bool servo_power_changed = false;
+    bool servo_power         = false;
+    bool servo_move          = false;
+    int16_t servo_yaw        = 0;
+    int16_t servo_pitch      = 0;
+    uint16_t servo_speed     = 0;
 };
 
 enum class PetFaceBehaviourState : uint8_t {
@@ -53,7 +62,7 @@ public:
     static constexpr uint32_t kHappyHoldMs  = 3000;
     static constexpr uint32_t kWakeDurationMs = 800;
 
-    void initialize(uint32_t now_ms);
+    [[nodiscard]] PetFaceBehaviourOutput initialize(uint32_t now_ms);
     [[nodiscard]] PetFaceBehaviourOutput handle(PetFaceInput input, uint32_t now_ms,
                                                 uint8_t current_brightness);
     [[nodiscard]] PetFaceBehaviourOutput advance(uint32_t now_ms, uint8_t current_brightness);
@@ -65,6 +74,10 @@ public:
 
 private:
     [[nodiscard]] PetFaceBehaviourOutput beginWake(uint32_t now_ms, PetFaceInput input);
+    [[nodiscard]] PetFaceBehaviourOutput idleServoMotion(uint32_t now_ms);
+    [[nodiscard]] uint32_t nextIdleGlanceDelayMs();
+    [[nodiscard]] int16_t nextGlanceYaw();
+    static void commandServo(PetFaceBehaviourOutput& output, int16_t yaw, int16_t pitch, uint16_t speed);
     [[nodiscard]] static bool elapsed(uint32_t now_ms, uint32_t deadline_ms);
 
     PetFaceBehaviourState state_ = PetFaceBehaviourState::Awake;
@@ -76,6 +89,13 @@ private:
     bool pending_happy_           = false;
     bool pending_happy_release_   = false;
     bool brightness_overridden_   = false;
+    uint32_t servo_release_at_ms_ = 0;
+    uint32_t servo_return_at_ms_  = 0;
+    uint32_t next_idle_glance_ms_ = 0;
+    uint32_t random_state_        = 0x4b495749u;
+    bool servo_sleep_release_pending_ = false;
+    bool servo_return_pending_        = false;
+    bool idle_glance_return_pending_  = false;
 };
 
 }  // namespace pet::behaviour

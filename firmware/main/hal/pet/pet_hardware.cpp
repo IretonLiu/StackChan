@@ -115,6 +115,16 @@ bool PetHardware::consumeShake()
     return s_shake.exchange(false, std::memory_order_acq_rel);
 }
 
+void PetHardware::setHeadPose(int16_t yaw, int16_t pitch, uint16_t speed)
+{
+    GetStackChan().motion().moveWithSpeed(yaw, pitch, speed);
+}
+
+void PetHardware::setServoPowerEnabled(bool enabled)
+{
+    GetHAL().setServoPowerEnabled(enabled);
+}
+
 void PetHardware::setDisplayBrightness(uint8_t brightness)
 {
     GetHAL().setBackLightBrightness(brightness, false);

@@ -118,6 +118,11 @@ def parse_style(value, where):
         fail(where, "fill and stroke must be booleans")
     if not 0 <= result["opacity"] <= 1 or result["stroke_width"] < 0:
         fail(where, "opacity must be [0, 1] and stroke_width non-negative")
+    # The fixed-capacity firmware rasterizer deliberately implements filled
+    # silhouettes only. Reject styles it cannot faithfully display instead of
+    # silently compiling a node that disappears on hardware.
+    if not result["fill"] or result["stroke"]:
+        fail(where, "firmware renderer supports filled paths only; stroke and fill:false are unsupported")
     return result
 
 
