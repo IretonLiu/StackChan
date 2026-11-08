@@ -582,13 +582,31 @@ void LvglFaceRenderer::drawMaskedOccluders(const FaceDrawing& drawing, const lv_
         }
     }
 
+    // The vector edge is antialiased, but blending that partial coverage over
+    // a dark eye leaves a visible fringe on the LCD. Expand lid coverage by
+    // one device pixel before face-silhouette clipping, so the antialiased
+    // edge blends face colour rather than the feature beneath it.
+    const auto dilatedLidAlpha = [&](int32_t x, int32_t y) {
+        uint8_t maximum = 0;
+        for (int32_t offset_y = -1; offset_y <= 1; ++offset_y) {
+            const int32_t sample_y = y + offset_y;
+            if (sample_y < area.y1 || sample_y > area.y2) continue;
+            const uint32_t* sample_row = occluder + static_cast<size_t>(sample_y) * occluder_stride;
+            for (int32_t offset_x = -1; offset_x <= 1; ++offset_x) {
+                const int32_t sample_x = x + offset_x;
+                if (sample_x < area.x1 || sample_x > area.x2) continue;
+                maximum = std::max(maximum, static_cast<uint8_t>(sample_row[sample_x] >> 24u));
+            }
+        }
+        return maximum;
+    };
+
     bool wrote = false;
     for (int32_t y = area.y1; y <= area.y2; ++y) {
         uint32_t* destination_row = destination + static_cast<size_t>(y) * destination_stride;
         const uint32_t* mask_row  = mask + static_cast<size_t>(y) * mask_stride;
-        const uint32_t* lid_row   = occluder + static_cast<size_t>(y) * occluder_stride;
         for (int32_t x = area.x1; x <= area.x2; ++x) {
-            const uint8_t lid_alpha  = static_cast<uint8_t>(lid_row[x] >> 24u);
+            const uint8_t lid_alpha  = dilatedLidAlpha(x, y);
             const uint8_t mask_alpha = static_cast<uint8_t>(mask_row[x] >> 24u);
             const uint8_t alpha      = static_cast<uint8_t>((uint16_t(lid_alpha) * mask_alpha + 127u) / 255u);
             if (alpha == 0) continue;
