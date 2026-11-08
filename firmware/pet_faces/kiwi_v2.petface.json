@@ -689,6 +689,26 @@
           "node": "right-pupil",
           "channel": "transform.scale_y",
           "value": 1.55
+        },
+        {
+          "node": "left-upper-whisker",
+          "channel": "transform.translation_y",
+          "value": 159.39
+        },
+        {
+          "node": "left-lower-whisker",
+          "channel": "transform.translation_y",
+          "value": 172.5
+        },
+        {
+          "node": "right-upper-whisker",
+          "channel": "transform.translation_y",
+          "value": 156.05
+        },
+        {
+          "node": "right-lower-whisker",
+          "channel": "transform.translation_y",
+          "value": 168.27
         }
       ]
     },
