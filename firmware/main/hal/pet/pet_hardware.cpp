@@ -125,6 +125,22 @@ void PetHardware::setServoPowerEnabled(bool enabled)
     GetHAL().setServoPowerEnabled(enabled);
 }
 
+bool PetHardware::headMoving()
+{
+    return GetStackChan().motion().isMoving();
+}
+
+int16_t PetHardware::headYaw()
+{
+    return static_cast<int16_t>(GetStackChan().motion().getCurrentYawAngle());
+}
+
+void PetHardware::setStatusLights(uint32_t left_rgb, uint32_t right_rgb)
+{
+    GetStackChan().leftNeonLight().setColor(left_rgb);
+    GetStackChan().rightNeonLight().setColor(right_rgb);
+}
+
 void PetHardware::setDisplayBrightness(uint8_t brightness)
 {
     GetHAL().setBackLightBrightness(brightness, false);

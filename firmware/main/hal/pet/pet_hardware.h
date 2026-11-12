@@ -48,6 +48,15 @@ public:
     static void setHeadPose(int16_t yaw, int16_t pitch, uint16_t speed);
     static void setServoPowerEnabled(bool enabled);
 
+    // Read-only mirror of the physical head so LED feedback can follow real
+    // motion instead of guessing from command timers.
+    static bool headMoving();
+    static int16_t headYaw();
+
+    // Status LEDs. Left and right rings are driven independently so motion
+    // can indicate direction while emotional states stay symmetric.
+    static void setStatusLights(uint32_t left_rgb, uint32_t right_rgb);
+
     // Temporary face-state brightness changes never persist user settings.
     static void setDisplayBrightness(uint8_t brightness);
     static uint8_t displayBrightness();

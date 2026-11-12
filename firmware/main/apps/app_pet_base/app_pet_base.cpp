@@ -142,7 +142,9 @@ void AppPetBase::onOpen()
     // Establish a known inert electrical state before the behaviour state
     // machine explicitly energizes and homes the head.
     PetHardware::enterSafeIdle(kPetBlue);
-    applyBehaviourOutput(_behaviour.initialize(now));
+    applyBehaviourOutput(_behaviour.initialize(now), now);
+    _lights.initialize(now);
+    updateLights(now);
     _screen_tapped.store(false, std::memory_order_release);
     _pose_dirty                    = false;
     _face_diagnostics.started_ms   = now;
@@ -158,22 +160,25 @@ void AppPetBase::onRunning()
     const uint8_t brightness  = PetHardware::displayBrightness();
 
     if (_screen_tapped.exchange(false, std::memory_order_acq_rel)) {
-        applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::ScreenTap, now, brightness));
+        applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::ScreenTap, now, brightness), now);
     }
     if (PetHardware::consumeHeadInteraction(PetHeadInteraction::Press)) {
-        applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::HeadPress, now, brightness));
+        applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::HeadPress, now, brightness), now);
     }
-    if (PetHardware::consumeHeadInteraction(PetHeadInteraction::SwipeForward) ||
-        PetHardware::consumeHeadInteraction(PetHeadInteraction::SwipeBackward)) {
-        applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::HeadStroke, now, brightness));
+    // Consume both directions unconditionally. Short-circuiting here leaves the
+    // other direction latched, which replays a second stroke on the next tick.
+    const bool swipe_forward  = PetHardware::consumeHeadInteraction(PetHeadInteraction::SwipeForward);
+    const bool swipe_backward = PetHardware::consumeHeadInteraction(PetHeadInteraction::SwipeBackward);
+    if (swipe_forward || swipe_backward) {
+        applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::HeadStroke, now, brightness), now);
     }
     if (PetHardware::consumeHeadInteraction(PetHeadInteraction::Release)) {
-        applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::HeadRelease, now, brightness));
+        applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::HeadRelease, now, brightness), now);
     }
     if (PetHardware::consumeShake()) {
-        applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::Shake, now, brightness));
+        applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::Shake, now, brightness), now);
     }
-    applyBehaviourOutput(_behaviour.advance(now, brightness));
+    applyBehaviourOutput(_behaviour.advance(now, brightness), now);
 
     if (_preset != nullptr && now - _last_face_update_ms >= kStackChanUpdateIntervalMs) {
         const uint32_t face_tick_ms = now - _last_face_update_ms;
@@ -289,6 +294,7 @@ void AppPetBase::onRunning()
         // Keeps hardware effects (including the LEDs) progressing without the
         // old XiaoZhi background task. Future pet behaviour runs above this call.
         PetHardware::update();
+        updateLights(now);
     }
 }
 
@@ -302,12 +308,13 @@ void AppPetBase::onScreenTap(lv_event_t* event)
     }
 }
 
-void AppPetBase::applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutput& output)
+void AppPetBase::applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutput& output, uint32_t now_ms)
 {
     // Energize before sending a target. The behaviour state machine owns both
     // decisions, while PetHardware is the only code that reaches the board.
     if (output.servo_power_changed) {
         PetHardware::setServoPowerEnabled(output.servo_power);
+        _servo_power_enabled = output.servo_power;
     }
     if (output.servo_move) {
         PetHardware::setHeadPose(output.servo_yaw, output.servo_pitch, output.servo_speed);
@@ -315,6 +322,9 @@ void AppPetBase::applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutp
     if (output.brightness_changed) {
         PetHardware::setDisplayBrightness(output.brightness);
     }
+    // The LED policy follows semantic commands, including ones whose authored
+    // face goal does not exist in this preset.
+    _lights.notifyBehaviourCommand(output.animation, now_ms);
     const pet::preset::FaceAnimationEvent event = animationEvent(output.animation);
     if (event == pet::preset::FaceAnimationEvent::None || _preset == nullptr) return;
     if (!pet::preset::dispatchFaceAnimation(*_preset, event, _preset_evaluation, _animation_runtime)) {
@@ -330,13 +340,20 @@ void AppPetBase::applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutp
     }
 }
 
+void AppPetBase::updateLights(uint32_t now_ms)
+{
+    const pet::behaviour::PetLightOutput output =
+        _lights.advance(now_ms, _servo_power_enabled, PetHardware::headMoving(), PetHardware::headYaw());
+    if (output.changed) PetHardware::setStatusLights(output.left_rgb, output.right_rgb);
+}
+
 void AppPetBase::onClose()
 {
     mclog::tagInfo(kTag, "close Project Kiwi app");
 
     // Sleep dimming is a temporary behaviour override, never a user setting.
     // Restore it before removing the UI that owns the face behaviour.
-    applyBehaviourOutput(_behaviour.shutdown());
+    applyBehaviourOutput(_behaviour.shutdown(), PetHardware::millis());
     pet::audio::PetAudioPlayer::stop();
 
     PetHardware::DisplayLock lock;

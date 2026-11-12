@@ -6,6 +6,7 @@
 #include <mooncake.h>
 #include <lvgl.h>
 #include <pet/behaviour/pet_face_behaviour_controller.h>
+#include <pet/behaviour/pet_light_behaviour_controller.h>
 #include <pet/face/face_drawing_mailbox.h>
 #include <pet/face/lvgl_face_presenter.h>
 #include <pet/preset/face_preset_evaluator.h>
@@ -34,7 +35,8 @@ public:
 
 private:
     static void onScreenTap(lv_event_t* event);
-    void applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutput& output);
+    void applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutput& output, uint32_t now_ms);
+    void updateLights(uint32_t now_ms);
 
     std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
     pet::face::FaceDrawingMailbox _drawing_mailbox{};
@@ -43,6 +45,7 @@ private:
     pet::preset::FacePresetEvaluation _preset_evaluation{};
     pet::preset::FaceAnimationRuntime _animation_runtime{};
     pet::behaviour::PetFaceBehaviourController _behaviour{};
+    pet::behaviour::PetLightBehaviourController _lights{};
     std::atomic_bool _screen_tapped{false};
     pet::face::FaceDrawing _preset_drawing{};
     struct FaceDiagnostics {
@@ -65,6 +68,9 @@ private:
     };
     FaceDiagnostics _face_diagnostics{};
     uint32_t _last_stackchan_update_ms = 0;
+    // Mirrors the behaviour controller's servo-power decision so light policy
+    // never has to query an unreadable expander output state.
+    bool _servo_power_enabled = false;
     uint32_t _last_face_update_ms      = 0;
     uint32_t _last_face_error_ms       = 0;
     bool _pose_dirty                   = false;

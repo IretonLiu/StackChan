@@ -81,6 +81,19 @@ target_compile_features(pet_face_behaviour_controller_test PRIVATE cxx_std_17)
 
 add_test(NAME pet_face_behaviour_controller_test COMMAND $<TARGET_FILE:pet_face_behaviour_controller_test>)
 
+add_executable(pet_light_behaviour_controller_test
+    pet_light_behaviour_controller_test.cpp
+    ../main/pet/behaviour/pet_light_behaviour_controller.cpp
+)
+
+target_include_directories(pet_light_behaviour_controller_test PRIVATE
+    ../main
+)
+
+target_compile_features(pet_light_behaviour_controller_test PRIVATE cxx_std_17)
+
+add_test(NAME pet_light_behaviour_controller_test COMMAND $<TARGET_FILE:pet_light_behaviour_controller_test>)
+
 add_executable(face_expression_test
     face_expression_test.cpp
     ../main/pet/face/face.cpp

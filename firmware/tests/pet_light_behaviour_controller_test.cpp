@@ -1,0 +1,107 @@
+#include <pet/behaviour/pet_light_behaviour_controller.h>
+
+#include <cassert>
+
+namespace {
+
+using pet::behaviour::PetFaceAnimationCommand;
+using pet::behaviour::PetLightBehaviourController;
+
+uint32_t channel(uint32_t rgb, unsigned shift)
+{
+    return (rgb >> shift) & 0xffu;
+}
+
+void testServoPowerDrivesArmedAndReleasedColours()
+{
+    PetLightBehaviourController lights;
+    lights.initialize(0);
+
+    const auto released = lights.advance(0, false, false, 0);
+    assert(released.changed);
+    const auto armed = lights.advance(200, true, false, 0);
+    assert(armed.changed);
+    // The armed colour is cyan-dominant, the released colour blue-dominant.
+    assert(channel(armed.left_rgb, 8) > channel(released.left_rgb, 8));
+    assert(armed.left_rgb == armed.right_rgb);
+}
+
+void testYawMotionBrightensTheMatchingSide()
+{
+    PetLightBehaviourController lights;
+    lights.initialize(0);
+    static_cast<void>(lights.advance(0, true, true, 0));
+
+    const auto rightward = lights.advance(120, true, true, 120);
+    assert(rightward.changed);
+    assert(channel(rightward.left_rgb, 8) > channel(rightward.right_rgb, 8));
+
+    const auto leftward = lights.advance(240, true, true, -120);
+    assert(leftward.changed);
+    assert(channel(leftward.right_rgb, 8) > channel(leftward.left_rgb, 8));
+
+    // Pitch-only movement keeps both rings equal.
+    const auto centred = lights.advance(360, true, true, -120);
+    assert(centred.changed);
+    assert(centred.left_rgb == centred.right_rgb);
+}
+
+void testHappyAndStartledOverridesWinOverMotion()
+{
+    PetLightBehaviourController lights;
+    lights.initialize(0);
+    static_cast<void>(lights.advance(0, true, true, 0));
+
+    lights.notifyBehaviourCommand(PetFaceAnimationCommand::HeadStroke, 100);
+    const auto happy = lights.advance(200, true, true, 200);
+    assert(happy.changed);
+    // Happy is pink: red dominates green.
+    assert(channel(happy.left_rgb, 16) > channel(happy.left_rgb, 8));
+    assert(happy.left_rgb == happy.right_rgb);
+
+    lights.notifyBehaviourCommand(PetFaceAnimationCommand::Shake, 300);
+    const auto startled = lights.advance(400, true, true, -200);
+    assert(startled.changed);
+    assert(channel(startled.left_rgb, 16) > channel(startled.left_rgb, 0));
+
+    // Startled expires and mechanical feedback resumes.
+    const auto recovered = lights.advance(1200, true, false, 0);
+    assert(recovered.changed);
+    assert(channel(recovered.left_rgb, 8) > channel(recovered.left_rgb, 16));
+}
+
+void testSleepPulseSurvivesServoReleaseAndWakeClearsIt()
+{
+    PetLightBehaviourController lights;
+    lights.initialize(0);
+    lights.notifyBehaviourCommand(PetFaceAnimationCommand::SleepTimeout, 100);
+
+    const auto asleep = lights.advance(200, false, false, 0);
+    assert(asleep.changed);
+    assert(channel(asleep.left_rgb, 16) > 0 && channel(asleep.left_rgb, 0) > channel(asleep.left_rgb, 8));
+
+    lights.notifyBehaviourCommand(PetFaceAnimationCommand::Wake, 1000);
+    const auto waking = lights.advance(1100, true, false, 0);
+    assert(waking.changed);
+    assert(channel(waking.left_rgb, 8) > channel(waking.left_rgb, 16));
+}
+
+void testUnchangedFramesAreNotRepublished()
+{
+    PetLightBehaviourController lights;
+    lights.initialize(0);
+    static_cast<void>(lights.advance(0, true, false, 0));
+    assert(!lights.advance(160, true, false, 0).changed);
+}
+
+}  // namespace
+
+int main()
+{
+    testServoPowerDrivesArmedAndReleasedColours();
+    testYawMotionBrightensTheMatchingSide();
+    testHappyAndStartledOverridesWinOverMotion();
+    testSleepPulseSurvivesServoReleaseAndWakeClearsIt();
+    testUnchangedFramesAreNotRepublished();
+    return 0;
+}
