@@ -63,6 +63,14 @@ public:
 
     // Audio output is owned by pet services such as the procedural sound
     // player; pet policy never accesses the inherited Board singleton.
+    // Pet-owned audio gateway. Wake-word and cue services must not access the
+    // retained Board singleton directly. Samples are interleaved signed 16-bit
+    // PCM; the input format is the board's microphone/reference format.
+    static uint32_t audioInputSampleRate();
+    static uint8_t audioInputChannels();
+    static bool audioInputHasReference();
+    static void setAudioInputEnabled(bool enabled);
+    static bool readAudioSamples(int16_t* samples, size_t sample_count);
     static void setAudioOutputEnabled(bool enabled);
     static bool writeAudioSamples(const int16_t* samples, size_t sample_count);
 

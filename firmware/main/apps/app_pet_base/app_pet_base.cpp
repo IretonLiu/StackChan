@@ -10,6 +10,7 @@
 #include <pet/audio/pet_audio_programs.h>
 #include <pet/preset/face_preset_registry.h>
 #include <pet/preset/face_preset_renderer.h>
+#include <pet/wake/pet_wake_sound.h>
 #include <pet_generated/face_presets.generated.h>
 #include <mooncake_log.h>
 #include <smooth_lvgl.hpp>
@@ -22,6 +23,7 @@ constexpr std::string_view kTag               = "ProjectKiwi";
 constexpr uint32_t kStackChanUpdateIntervalMs = 20;
 constexpr uint32_t kFaceErrorLogIntervalMs    = 1000;
 constexpr uint32_t kFaceDiagnosticsIntervalMs = 5000;
+constexpr uint32_t kWakeWordCooldownMs        = 800;
 constexpr uint32_t kPetBlue                   = 0x12304A;
 
 void accumulateMicros(uint32_t elapsed_us, uint32_t& total_us, uint32_t& maximum_us)
@@ -148,6 +150,12 @@ void AppPetBase::onOpen()
     _screen_tapped.store(false, std::memory_order_release);
     _pose_dirty                    = false;
     _face_diagnostics.started_ms   = now;
+    _wake_word_resume_ms           = 0;
+    _pending_sound                  = nullptr;
+    _wake_ack_pending               = false;
+    if (!_wake_word.start()) {
+        mclog::tagError(kTag, "WakeNet service failed to start");
+    }
     logFaceMemory("open");
 
     _last_stackchan_update_ms = now;
@@ -161,6 +169,14 @@ void AppPetBase::onRunning()
 
     if (_screen_tapped.exchange(false, std::memory_order_acq_rel)) {
         applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::ScreenTap, now, brightness), now);
+    }
+    if (_wake_word.consumeDetected()) {
+        // Capture has stopped, but it may still own the I2S input for one
+        // period. dispatchPendingAudio waits for that handoff before speaker
+        // output so the CoreS3 duplex driver does not defer the write channel.
+        applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::WakeWord, now, brightness), now);
+        _pending_sound = nullptr;  // The original acknowledgement has priority.
+        _wake_ack_pending = true;
     }
     if (PetHardware::consumeHeadInteraction(PetHeadInteraction::Press)) {
         applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::HeadPress, now, brightness), now);
@@ -179,6 +195,7 @@ void AppPetBase::onRunning()
         applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::Shake, now, brightness), now);
     }
     applyBehaviourOutput(_behaviour.advance(now, brightness), now);
+    dispatchPendingAudio(now);
 
     if (_preset != nullptr && now - _last_face_update_ms >= kStackChanUpdateIntervalMs) {
         const uint32_t face_tick_ms = now - _last_face_update_ms;
@@ -333,10 +350,43 @@ void AppPetBase::applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutp
         return;
     }
     _pose_dirty = true;
-    if (const pet::audio::SoundProgram* sound = soundFor(output.animation); sound != nullptr &&
-        !pet::audio::PetAudioPlayer::play(*sound)) {
-        mclog::tagError(kTag, "pet sound player rejected behaviour command {}",
-                        static_cast<unsigned>(output.animation));
+    if (const pet::audio::SoundProgram* sound = soundFor(output.animation); sound != nullptr) {
+        // The wake capture task owns the I2S input while listening. Stop it
+        // first, then wait for its explicit input handoff before creating a
+        // speaker stream. Latest expression sound wins while that happens.
+        _wake_word.stop();
+        _pending_sound = sound;
+    }
+}
+
+void AppPetBase::dispatchPendingAudio(uint32_t now_ms)
+{
+    if (_wake_word.inputActive()) return;
+
+    if (_wake_ack_pending) {
+        _wake_ack_pending = false;
+        _pending_sound = nullptr;
+        pet::wake::PetWakeSound::playAcknowledgement();
+        _wake_word_resume_ms = now_ms + kWakeWordCooldownMs;
+        return;
+    }
+
+    if (_pending_sound != nullptr) {
+        const pet::audio::SoundProgram* sound = _pending_sound;
+        _pending_sound = nullptr;
+        if (!pet::audio::PetAudioPlayer::play(*sound)) {
+            mclog::tagError(kTag, "pet sound player rejected behaviour sound");
+        }
+        _wake_word_resume_ms = now_ms + kWakeWordCooldownMs;
+        return;
+    }
+
+    if (_wake_word_resume_ms != 0 && static_cast<int32_t>(now_ms - _wake_word_resume_ms) >= 0 &&
+        !pet::audio::PetAudioPlayer::playing()) {
+        _wake_word_resume_ms = 0;
+        if (!_wake_word.start()) {
+            mclog::tagError(kTag, "WakeNet service failed to resume");
+        }
     }
 }
 
@@ -350,6 +400,8 @@ void AppPetBase::updateLights(uint32_t now_ms)
 void AppPetBase::onClose()
 {
     mclog::tagInfo(kTag, "close Project Kiwi app");
+
+    _wake_word.stop();
 
     // Sleep dimming is a temporary behaviour override, never a user setting.
     // Restore it before removing the UI that owns the face behaviour.

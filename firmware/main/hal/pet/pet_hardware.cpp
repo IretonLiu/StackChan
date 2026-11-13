@@ -8,6 +8,8 @@
 #include <board.h>
 #include <hal/hal.h>
 #include <stackchan/stackchan.h>
+#include <audio/audio_codec.h>
+#include <board.h>
 
 #include <atomic>
 
@@ -149,6 +151,31 @@ void PetHardware::setDisplayBrightness(uint8_t brightness)
 uint8_t PetHardware::displayBrightness()
 {
     return GetHAL().getBackLightBrightness();
+}
+
+uint32_t PetHardware::audioInputSampleRate()
+{
+    return static_cast<uint32_t>(Board::GetInstance().GetAudioCodec()->input_sample_rate());
+}
+
+uint8_t PetHardware::audioInputChannels()
+{
+    return static_cast<uint8_t>(Board::GetInstance().GetAudioCodec()->input_channels());
+}
+
+bool PetHardware::audioInputHasReference()
+{
+    return Board::GetInstance().GetAudioCodec()->input_reference();
+}
+
+void PetHardware::setAudioInputEnabled(bool enabled)
+{
+    Board::GetInstance().GetAudioCodec()->EnableInput(enabled);
+}
+
+bool PetHardware::readAudioSamples(int16_t* samples, size_t sample_count)
+{
+    return Board::GetInstance().GetAudioCodec()->InputData(samples, sample_count);
 }
 
 void PetHardware::setAudioOutputEnabled(bool enabled)

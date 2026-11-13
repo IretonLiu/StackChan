@@ -72,6 +72,18 @@ void testShutdownRestoresOnlyAnActiveSleepOverride()
     assert(!controller.shutdown().brightness_changed);
 }
 
+void testWakeWordAcknowledgesAndWakes()
+{
+    PetFaceBehaviourController controller;
+    static_cast<void>(controller.initialize(0));
+    assert(controller.handle(PetFaceInput::WakeWord, 1, 80).animation == PetFaceAnimationCommand::ScreenTap);
+    static_cast<void>(controller.advance(PetFaceBehaviourController::kSleepAfterMs + 1, 80));
+    const auto wake = controller.handle(PetFaceInput::WakeWord, PetFaceBehaviourController::kSleepAfterMs + 2, 40);
+    assert(wake.animation == PetFaceAnimationCommand::Wake);
+    assert(wake.brightness_changed && wake.brightness == 80);
+    assert(wake.servo_power_changed && wake.servo_power);
+}
+
 void testShakeUsesAStartledHeadPose()
 {
     PetFaceBehaviourController controller;
@@ -106,6 +118,7 @@ int main()
     testStrokeAndReleaseKeepHappyForThreeSeconds();
     testSleepAndWakeRestoreBrightness();
     testShutdownRestoresOnlyAnActiveSleepOverride();
+    testWakeWordAcknowledgesAndWakes();
     testShakeUsesAStartledHeadPose();
     testStrokeThatWakesThePetBecomesHappyAfterWake();
     return 0;

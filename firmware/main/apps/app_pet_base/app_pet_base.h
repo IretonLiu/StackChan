@@ -12,11 +12,16 @@
 #include <pet/preset/face_preset_evaluator.h>
 #include <pet/preset/face_animation_engine.h>
 #include <pet/face/glyph_paths.h>
+#include <pet/wake/pet_wake_word_service.h>
 #include <smooth_lvgl.hpp>
 #include <uitk/short_namespace.hpp>
 #include <atomic>
 #include <cstdint>
 #include <memory>
+
+namespace pet::audio {
+struct SoundProgram;
+}
 
 /**
  * The first custom-pet app.
@@ -37,6 +42,7 @@ private:
     static void onScreenTap(lv_event_t* event);
     void applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutput& output, uint32_t now_ms);
     void updateLights(uint32_t now_ms);
+    void dispatchPendingAudio(uint32_t now_ms);
 
     std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
     pet::face::FaceDrawingMailbox _drawing_mailbox{};
@@ -46,6 +52,7 @@ private:
     pet::preset::FaceAnimationRuntime _animation_runtime{};
     pet::behaviour::PetFaceBehaviourController _behaviour{};
     pet::behaviour::PetLightBehaviourController _lights{};
+    pet::wake::PetWakeWordService _wake_word{};
     std::atomic_bool _screen_tapped{false};
     pet::face::FaceDrawing _preset_drawing{};
     struct FaceDiagnostics {
@@ -73,5 +80,8 @@ private:
     bool _servo_power_enabled = false;
     uint32_t _last_face_update_ms      = 0;
     uint32_t _last_face_error_ms       = 0;
+    uint32_t _wake_word_resume_ms      = 0;
+    const pet::audio::SoundProgram* _pending_sound = nullptr;
+    bool _wake_ack_pending             = false;
     bool _pose_dirty                   = false;
 };

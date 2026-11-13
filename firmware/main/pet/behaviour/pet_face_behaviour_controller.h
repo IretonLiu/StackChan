@@ -14,6 +14,7 @@ enum class PetFaceInput : uint8_t {
     HeadStroke,
     HeadRelease,
     Shake,
+    WakeWord,
 };
 
 /** Semantic command consumed by the compiled face-animation event router. */

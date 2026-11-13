@@ -107,9 +107,11 @@ PetFaceBehaviourOutput PetFaceBehaviourController::handle(PetFaceInput input, ui
             PetFaceBehaviourOutput output = animation(PetFaceAnimationCommand::Shake);
             commandServo(output, nextGlanceYaw() > 0 ? 220 : -220, kStartledPitch, kStartledSpeed);
             servo_return_pending_ = true;
-            servo_return_at_ms_  = now_ms + kStartledHoldMs;
+            servo_return_at_ms_ = now_ms + kStartledHoldMs;
             return output;
         }
+        case PetFaceInput::WakeWord:
+            return animation(PetFaceAnimationCommand::ScreenTap);
         case PetFaceInput::HeadPress:
             return {};
     }

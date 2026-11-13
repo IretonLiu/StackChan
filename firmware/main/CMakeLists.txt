@@ -407,7 +407,12 @@ endif()
 # that one embedded asset until the camera compatibility layer is extracted.
 if(NOT CONFIG_STACKCHAN_ENABLE_XIAOZHI_RUNTIME)
     set(LANG_SOUNDS "")
-    set(COMMON_SOUNDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/sfx/camera_shutter.ogg")
+    # Pet Base retains only its shutter compatibility cue and the exact XiaoZhi
+    # wake acknowledgement, transcoded once to fixed 24 kHz PCM for allocation-
+    # free playback.
+    set(COMMON_SOUNDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/sfx/camera_shutter.ogg"
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/sfx/pet_wake_ack_24khz_mono_s16le.pcm")
 endif()
 
 set(STACKCHAN_PRIV_REQUIRES
@@ -426,6 +431,7 @@ set(STACKCHAN_PRIV_REQUIRES
     esp_driver_ppa
     esp_app_format
     app_update
+    espressif__esp-sr
     spi_flash
     console
     efuse
@@ -436,10 +442,11 @@ set(STACKCHAN_PRIV_REQUIRES
     mooncake_log
     smooth_ui_toolkit
 )
-# hal_espnow.cpp is selected before Kconfig values are available while ESP-IDF
-# resolves component requirements. Keep its include provider unconditional so
-# stock XiaoZhi builds cannot compile the source without <espnow.h>.
-list(APPEND STACKCHAN_PRIV_REQUIRES esp-now)
+# Pet Base does not use ESP-NOW; excluding it avoids global log wrappers
+# that are incompatible with WakeNet's precompiled logging calls.
+if(CONFIG_STACKCHAN_ENABLE_XIAOZHI_RUNTIME)
+    list(APPEND STACKCHAN_PRIV_REQUIRES esp-now)
+endif()
 
 idf_component_register(SRCS ${SOURCES}
                     EMBED_FILES ${LANG_SOUNDS} ${COMMON_SOUNDS}
@@ -470,15 +477,6 @@ add_custom_command(
 add_custom_target(pet_face_presets ALL DEPENDS "${PET_FACE_GENERATED_HEADER}")
 add_dependencies(${COMPONENT_LIB} pet_face_presets)
 target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-
-# esp-now exports global log wrappers. Pet Base does not compile or initialize
-# ESP-NOW, so bind those wrapper symbols to ESP-IDF's regular logger rather
-# than pulling the unused wrapper implementation into the minimal image.
-if(NOT CONFIG_STACKCHAN_ENABLE_XIAOZHI_RUNTIME)
-    target_link_options(${COMPONENT_LIB} INTERFACE
-        "-Wl,--defsym=__wrap_esp_log_write=esp_log_write"
-        "-Wl,--defsym=__wrap_esp_log_writev=esp_log_writev")
-endif()
 
 # Use target_compile_definitions to define BOARD_TYPE, BOARD_NAME
 # If BOARD_NAME is empty, use BOARD_TYPE
@@ -511,6 +509,27 @@ add_custom_target(lang_header ALL
 find_component_by_pattern("espressif__esp-sr" ESP_SR_COMPONENT ESP_SR_COMPONENT_PATH)
 if(ESP_SR_COMPONENT_PATH)
     set(ESP_SR_MODEL_PATH "${ESP_SR_COMPONENT_PATH}/model")
+endif()
+
+# The Pet Base embeds one immutable WakeNet package instead of mounting the
+# XiaoZhi asset partition or parsing an asset manifest at runtime.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+if(CONFIG_STACKCHAN_MINIMAL_PET_BASE)
+    set(PET_WAKE_MODEL_SOURCE "${ESP_SR_MODEL_PATH}/wakenet_model/wn9_histackchan_tts3")
+    set(PET_WAKE_MODEL_BINARY "${CMAKE_CURRENT_BINARY_DIR}/pet_wake_model.bin")
+    add_custom_command(
+        OUTPUT "${PET_WAKE_MODEL_BINARY}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/pack_pet_wakenet_model.py"
+                --model-dir "${PET_WAKE_MODEL_SOURCE}" --output "${PET_WAKE_MODEL_BINARY}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../tools/pack_pet_wakenet_model.py"
+                "${PET_WAKE_MODEL_SOURCE}/_MODEL_INFO_"
+                "${PET_WAKE_MODEL_SOURCE}/wn9_data"
+                "${PET_WAKE_MODEL_SOURCE}/wn9_index"
+        COMMENT "Packing Pet Base WakeNet model"
+        VERBATIM)
+    add_custom_target(pet_wake_model ALL DEPENDS "${PET_WAKE_MODEL_BINARY}")
+    add_dependencies(${COMPONENT_LIB} pet_wake_model)
+    target_add_binary_data(${COMPONENT_LIB} "${PET_WAKE_MODEL_BINARY}" "BINARY")
 endif()
 
 # Find xiaozhi-fonts component dynamically
