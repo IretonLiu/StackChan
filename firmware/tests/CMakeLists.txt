@@ -43,6 +43,14 @@ target_compile_features(pet_audio_engine_test PRIVATE cxx_std_17)
 
 add_test(NAME pet_audio_engine_test COMMAND $<TARGET_FILE:pet_audio_engine_test>)
 
+add_executable(pet_voice_activity_test
+    pet_voice_activity_test.cpp
+    ../main/pet/audio/pet_voice_activity.cpp
+)
+target_include_directories(pet_voice_activity_test PRIVATE ../main)
+target_compile_features(pet_voice_activity_test PRIVATE cxx_std_17)
+add_test(NAME pet_voice_activity_test COMMAND $<TARGET_FILE:pet_voice_activity_test>)
+
 add_executable(face_pixel_compositor_test
     face_pixel_compositor_test.cpp
 )
@@ -67,6 +75,14 @@ target_include_directories(pet_hardware_policy_test PRIVATE
 target_compile_features(pet_hardware_policy_test PRIVATE cxx_std_17)
 
 add_test(NAME pet_hardware_policy_test COMMAND $<TARGET_FILE:pet_hardware_policy_test>)
+
+add_executable(pairing_window_test
+    pairing_window_test.cpp
+    ../main/pet/provisioning/pairing_window.cpp
+)
+target_include_directories(pairing_window_test PRIVATE ../main)
+target_compile_features(pairing_window_test PRIVATE cxx_std_17)
+add_test(NAME pairing_window_test COMMAND $<TARGET_FILE:pairing_window_test>)
 
 add_executable(pet_face_behaviour_controller_test
     pet_face_behaviour_controller_test.cpp

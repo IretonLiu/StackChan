@@ -74,6 +74,9 @@ private:
         uint32_t max_publish_us   = 0;
     };
     FaceDiagnostics _face_diagnostics{};
+    bool _poc_wifi_attempted = false;
+    bool _poc_server_smoke_attempted = false;
+    bool _poc_server_pending = false;
     uint32_t _last_stackchan_update_ms = 0;
     // Mirrors the behaviour controller's servo-power decision so light policy
     // never has to query an unreadable expander output state.

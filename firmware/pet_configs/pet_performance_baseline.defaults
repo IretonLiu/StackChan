@@ -1,0 +1,5 @@
+# Measurement-only overlay: pet behavior without wake, Wi-Fi or server.
+# Use after sdkconfig.defaults and pet_firmware_base.defaults; no local secrets.
+CONFIG_PET_BASELINE_NO_WAKE=y
+CONFIG_PET_POC_WIFI=n
+CONFIG_PET_POC_SERVER=n

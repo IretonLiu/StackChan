@@ -69,7 +69,7 @@ public:
     static uint32_t audioInputSampleRate();
     static uint8_t audioInputChannels();
     static bool audioInputHasReference();
-    static void setAudioInputEnabled(bool enabled);
+    [[nodiscard]] static bool setAudioInputEnabled(bool enabled);
     static bool readAudioSamples(int16_t* samples, size_t sample_count);
     static void setAudioOutputEnabled(bool enabled);
     static bool writeAudioSamples(const int16_t* samples, size_t sample_count);

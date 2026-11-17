@@ -168,9 +168,11 @@ bool PetHardware::audioInputHasReference()
     return Board::GetInstance().GetAudioCodec()->input_reference();
 }
 
-void PetHardware::setAudioInputEnabled(bool enabled)
+bool PetHardware::setAudioInputEnabled(bool enabled)
 {
-    Board::GetInstance().GetAudioCodec()->EnableInput(enabled);
+    auto* codec = Board::GetInstance().GetAudioCodec();
+    codec->EnableInput(enabled);
+    return codec->input_enabled() == enabled;
 }
 
 bool PetHardware::readAudioSamples(int16_t* samples, size_t sample_count)

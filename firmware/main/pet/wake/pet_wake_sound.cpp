@@ -56,6 +56,11 @@ void initialize()
 
 }  // namespace
 
+bool PetWakeSound::playing()
+{
+    return s_playing.load(std::memory_order_acquire);
+}
+
 void PetWakeSound::playAcknowledgement()
 {
     initialize();

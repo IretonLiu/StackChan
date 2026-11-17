@@ -86,6 +86,21 @@ void testSleepPulseSurvivesServoReleaseAndWakeClearsIt()
     assert(channel(waking.left_rgb, 8) > channel(waking.left_rgb, 16));
 }
 
+void testSessionIndicatorOverridesAndRestoresLights()
+{
+    PetLightBehaviourController lights;
+    lights.initialize(0);
+    lights.notifyBehaviourCommand(PetFaceAnimationCommand::HeadStroke, 0);
+    const auto happy = lights.advance(0, true, false, 0);
+    assert(happy.changed);
+    const auto recording = lights.advance(1, true, false, 0, true);
+    assert(recording.changed && recording.left_rgb == 0xC00000 && recording.right_rgb == 0xC00000);
+    lights.notifyBehaviourCommand(PetFaceAnimationCommand::Shake, 2);
+    assert(!lights.advance(2, true, true, 100, true).changed);
+    const auto restored = lights.advance(3, true, false, 0, false);
+    assert(restored.changed && restored.left_rgb != 0xC00000);
+}
+
 void testUnchangedFramesAreNotRepublished()
 {
     PetLightBehaviourController lights;
@@ -102,6 +117,7 @@ int main()
     testYawMotionBrightensTheMatchingSide();
     testHappyAndStartledOverridesWinOverMotion();
     testSleepPulseSurvivesServoReleaseAndWakeClearsIt();
+    testSessionIndicatorOverridesAndRestoresLights();
     testUnchangedFramesAreNotRepublished();
     return 0;
 }

@@ -1,0 +1,5 @@
+# Copy to pet_firmware_base.defaults.local (ignored by Git) for local PoC only.
+# The password is embedded in sdkconfig and firmware binaries, not encrypted.
+CONFIG_PET_POC_WIFI=y
+CONFIG_PET_POC_WIFI_SSID="your-2.4GHz-ssid"
+CONFIG_PET_POC_WIFI_PASSWORD="your-password"

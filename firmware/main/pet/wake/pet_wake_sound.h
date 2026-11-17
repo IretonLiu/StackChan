@@ -10,6 +10,7 @@ public:
 
     /** Coalesces requests while the acknowledgement is already playing. */
     static void playAcknowledgement();
+    [[nodiscard]] static bool playing();
 };
 
 }  // namespace pet::wake

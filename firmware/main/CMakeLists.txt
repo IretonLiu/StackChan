@@ -27,12 +27,20 @@ list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "hal/pet/.*\\.cpp$")
 # Explicitly list audio sources as well as globbing them. This makes adding an
 # audio source trigger an ESP-IDF reconfigure in existing build directories.
 list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "pet/audio/.*\\.cpp$")
+list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "pet/provisioning/.*\\.cpp$")
 list(APPEND STACK_CHAN_SOURCES
     main.cpp
     "${CMAKE_CURRENT_SOURCE_DIR}/pet/audio/pet_audio_engine.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/pet/audio/pet_audio_player.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/pet/audio/pet_audio_programs.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/pet/audio/pet_voice_activity.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/pet/audio/pet_opus_encoder.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/pet/provisioning/pairing_window.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/pet/provisioning/pairing_proof.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/hal/pet/pet_hardware.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/hal/pet/pet_poc_wifi.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/hal/pet/pet_poc_server.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/hal/pet/pet_poc_audio_session.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/hal/pet/pet_hardware_policy.cpp"
 )
 
@@ -477,6 +485,14 @@ add_custom_command(
 add_custom_target(pet_face_presets ALL DEPENDS "${PET_FACE_GENERATED_HEADER}")
 add_dependencies(${COMPONENT_LIB} pet_face_presets)
 target_include_directories(${COMPONENT_LIB} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+
+if(CONFIG_PET_POC_SERVER)
+    set(PET_POC_CA "${CMAKE_CURRENT_SOURCE_DIR}/../pet_configs/kiwi_poc_ca.pem")
+    if(NOT EXISTS "${PET_POC_CA}")
+        message(FATAL_ERROR "PoC server enabled but pet_configs/kiwi_poc_ca.pem is missing")
+    endif()
+    target_add_binary_data(${COMPONENT_LIB} "${PET_POC_CA}" TEXT)
+endif()
 
 # Use target_compile_definitions to define BOARD_TYPE, BOARD_NAME
 # If BOARD_NAME is empty, use BOARD_TYPE

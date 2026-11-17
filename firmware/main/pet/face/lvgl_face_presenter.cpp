@@ -63,7 +63,8 @@ void LvglFacePresenter::presentLatest()
 
     const int64_t started_us = esp_timer_get_time();
     renderer_.render(*lease.drawing);
-    const uint32_t stack_free_bytes = uxTaskGetStackHighWaterMark(nullptr) * sizeof(StackType_t);
+    // ESP-IDF returns bytes (unlike upstream FreeRTOS, which reports words).
+    const uint32_t stack_free_bytes = uxTaskGetStackHighWaterMark(nullptr);
     recordRender(static_cast<uint32_t>(esp_timer_get_time() - started_us), stack_free_bytes,
                  renderer_.lastStageMetrics());
     mailbox_.release(lease);

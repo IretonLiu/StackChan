@@ -130,7 +130,13 @@ static void _head_touch_update_task(void* param)
 
     while (1) {
         // Read data
-        si12t_read_touch_result(si12t, &touch_result);
+        // A failed I2C read is not a touch sample. Parsing an undefined or
+        // stale result can invent swipes and spuriously trigger Happy.
+        const esp_err_t result = si12t_read_touch_result(si12t, &touch_result);
+        if (result != ESP_OK) {
+            vTaskDelay(pdMS_TO_TICKS(50));
+            continue;
+        }
         si12t_parse_touch_result_to(touch_result, data.intensity);
         data.timestamp = xTaskGetTickCount();
 

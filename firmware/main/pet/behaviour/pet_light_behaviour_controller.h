@@ -27,7 +27,7 @@ public:
     void initialize(uint32_t now_ms);
     void notifyBehaviourCommand(PetFaceAnimationCommand command, uint32_t now_ms);
     [[nodiscard]] PetLightOutput advance(uint32_t now_ms, bool servo_power_enabled, bool servo_moving,
-                                         int16_t current_yaw);
+                                         int16_t current_yaw, bool session_active = false);
 
 private:
     enum class Override : uint8_t {
@@ -51,6 +51,7 @@ private:
     uint32_t last_left_rgb_        = 0;
     uint32_t last_right_rgb_       = 0;
     bool last_output_valid_        = false;
+    bool session_active_           = false;
 };
 
 }  // namespace pet::behaviour

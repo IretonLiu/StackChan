@@ -202,10 +202,23 @@ void CoreS3AudioCodec::EnableInput(bool enable) {
         if (input_reference_) {
             fs.channel_mask |= ESP_CODEC_DEV_MAKE_CHANNEL_MASK(1);
         }
-        ESP_ERROR_CHECK(esp_codec_dev_open(input_dev_, &fs));
-        ESP_ERROR_CHECK(esp_codec_dev_set_in_channel_gain(input_dev_, ESP_CODEC_DEV_MAKE_CHANNEL_MASK(0), input_gain_));
+        const esp_err_t open_result = esp_codec_dev_open(input_dev_, &fs);
+        if (open_result != ESP_OK) {
+            ESP_LOGE(TAG, "Input codec open failed: %s", esp_err_to_name(open_result));
+            return;
+        }
+        const esp_err_t gain_result = esp_codec_dev_set_in_channel_gain(input_dev_, ESP_CODEC_DEV_MAKE_CHANNEL_MASK(0), input_gain_);
+        if (gain_result != ESP_OK) {
+            ESP_LOGE(TAG, "Input gain setup failed: %s", esp_err_to_name(gain_result));
+            ESP_ERROR_CHECK_WITHOUT_ABORT(esp_codec_dev_close(input_dev_));
+            return;
+        }
     } else {
-        ESP_ERROR_CHECK(esp_codec_dev_close(input_dev_));
+        const esp_err_t close_result = esp_codec_dev_close(input_dev_);
+        if (close_result != ESP_OK) {
+            ESP_LOGE(TAG, "Input codec close failed: %s", esp_err_to_name(close_result));
+            return;
+        }
     }
     AudioCodec::EnableInput(enable);
 }
@@ -223,24 +236,43 @@ void CoreS3AudioCodec::EnableOutput(bool enable) {
             .sample_rate = (uint32_t)output_sample_rate_,
             .mclk_multiple = 0,
         };
-        ESP_ERROR_CHECK(esp_codec_dev_open(output_dev_, &fs));
-        ESP_ERROR_CHECK(esp_codec_dev_set_out_vol(output_dev_, output_volume_));
+        const esp_err_t open_result = esp_codec_dev_open(output_dev_, &fs);
+        if (open_result != ESP_OK) {
+            ESP_LOGE(TAG, "Output codec open failed: %s", esp_err_to_name(open_result));
+            return;
+        }
+        const esp_err_t volume_result = esp_codec_dev_set_out_vol(output_dev_, output_volume_);
+        if (volume_result != ESP_OK) {
+            ESP_LOGE(TAG, "Output volume setup failed: %s", esp_err_to_name(volume_result));
+            ESP_ERROR_CHECK_WITHOUT_ABORT(esp_codec_dev_close(output_dev_));
+            return;
+        }
     } else {
-        ESP_ERROR_CHECK(esp_codec_dev_close(output_dev_));
+        const esp_err_t close_result = esp_codec_dev_close(output_dev_);
+        if (close_result != ESP_OK) {
+            ESP_LOGE(TAG, "Output codec close failed: %s", esp_err_to_name(close_result));
+            return;
+        }
     }
     AudioCodec::EnableOutput(enable);
 }
 
 int CoreS3AudioCodec::Read(int16_t* dest, int samples) {
-    if (input_enabled_) {
-        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_codec_dev_read(input_dev_, (void*)dest, samples * sizeof(int16_t)));
+    if (!input_enabled_) return 0;
+    const esp_err_t result = esp_codec_dev_read(input_dev_, (void*)dest, samples * sizeof(int16_t));
+    if (result != ESP_OK) {
+        ESP_LOGE(TAG, "Input read failed: %s", esp_err_to_name(result));
+        return 0;
     }
     return samples;
 }
 
 int CoreS3AudioCodec::Write(const int16_t* data, int samples) {
-    if (output_enabled_) {
-        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_codec_dev_write(output_dev_, (void*)data, samples * sizeof(int16_t)));
+    if (!output_enabled_) return 0;
+    const esp_err_t result = esp_codec_dev_write(output_dev_, (void*)data, samples * sizeof(int16_t));
+    if (result != ESP_OK) {
+        ESP_LOGE(TAG, "Output write failed: %s", esp_err_to_name(result));
+        return 0;
     }
     return samples;
 }

@@ -4,6 +4,9 @@
 #include "app_pet_base.h"
 
 #include <hal/pet/pet_hardware.h>
+#include <hal/pet/pet_poc_wifi.h>
+#include <hal/pet/pet_poc_server.h>
+#include <hal/pet/pet_poc_audio_session.h>
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
 #include <pet/audio/pet_audio_player.h>
@@ -153,9 +156,14 @@ void AppPetBase::onOpen()
     _wake_word_resume_ms           = 0;
     _pending_sound                  = nullptr;
     _wake_ack_pending               = false;
+    _poc_server_pending             = false;
+#if !CONFIG_PET_BASELINE_NO_WAKE
     if (!_wake_word.start()) {
         mclog::tagError(kTag, "WakeNet service failed to start");
     }
+#else
+    mclog::tagInfo(kTag, "pet-only performance baseline: wake disabled");
+#endif
     logFaceMemory("open");
 
     _last_stackchan_update_ms = now;
@@ -167,10 +175,30 @@ void AppPetBase::onRunning()
     const uint32_t now        = PetHardware::millis();
     const uint8_t brightness  = PetHardware::displayBrightness();
 
+#if CONFIG_PET_POC_WIFI
+    // Run once outside the LVGL display lock. Wi-Fi association itself is
+    // asynchronous; a failure never blocks local pet behavior.
+    if (!_poc_wifi_attempted) {
+        _poc_wifi_attempted = true;
+        const esp_err_t result = pet::hardware::startPocWifi();
+        if (result != ESP_OK) mclog::tagError(kTag, "PoC Wi-Fi initialization failed: {}", esp_err_to_name(result));
+    }
+#endif
+#if CONFIG_PET_POC_SERVER_TEST_ON_CONNECT
+    if (!_poc_server_smoke_attempted && pet::hardware::pocWifiConnected()) {
+        _poc_server_smoke_attempted = true;
+        if (!pet::hardware::startPocServerHandshake(false))
+            mclog::tagWarn(kTag, "PoC automatic handshake could not start");
+    }
+#endif
+
     if (_screen_tapped.exchange(false, std::memory_order_acq_rel)) {
         applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::ScreenTap, now, brightness), now);
     }
     if (_wake_word.consumeDetected()) {
+#if CONFIG_PET_POC_SERVER
+        _poc_server_pending = true;
+#endif
         // Capture has stopped, but it may still own the I2S input for one
         // period. dispatchPendingAudio waits for that handoff before speaker
         // output so the CoreS3 duplex driver does not defer the write channel.
@@ -351,6 +379,9 @@ void AppPetBase::applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutp
     }
     _pose_dirty = true;
     if (const pet::audio::SoundProgram* sound = soundFor(output.animation); sound != nullptr) {
+        // I2S microphone ownership is exclusive during a server session;
+        // keep local face/servo/LED events, but do not play a competing cue.
+        if (pet::hardware::pocServerSessionActive() || _poc_server_pending) return;
         // The wake capture task owns the I2S input while listening. Stop it
         // first, then wait for its explicit input handoff before creating a
         // speaker stream. Latest expression sound wins while that happens.
@@ -371,6 +402,15 @@ void AppPetBase::dispatchPendingAudio(uint32_t now_ms)
         return;
     }
 
+    if (pet::hardware::pocServerSessionActive()) return;
+    if (_poc_server_pending) {
+        if (pet::wake::PetWakeSound::playing()) return;
+        _poc_server_pending = false;
+        if (!pet::hardware::startPocServerHandshake())
+            mclog::tagWarn(kTag, "PoC server session unavailable (offline or busy)");
+        return;
+    }
+
     if (_pending_sound != nullptr) {
         const pet::audio::SoundProgram* sound = _pending_sound;
         _pending_sound = nullptr;
@@ -384,16 +424,19 @@ void AppPetBase::dispatchPendingAudio(uint32_t now_ms)
     if (_wake_word_resume_ms != 0 && static_cast<int32_t>(now_ms - _wake_word_resume_ms) >= 0 &&
         !pet::audio::PetAudioPlayer::playing()) {
         _wake_word_resume_ms = 0;
+#if !CONFIG_PET_BASELINE_NO_WAKE
         if (!_wake_word.start()) {
             mclog::tagError(kTag, "WakeNet service failed to resume");
         }
+#endif
     }
 }
 
 void AppPetBase::updateLights(uint32_t now_ms)
 {
     const pet::behaviour::PetLightOutput output =
-        _lights.advance(now_ms, _servo_power_enabled, PetHardware::headMoving(), PetHardware::headYaw());
+        _lights.advance(now_ms, _servo_power_enabled, PetHardware::headMoving(), PetHardware::headYaw(),
+                        pet::hardware::pocAudioSessionActive());
     if (output.changed) PetHardware::setStatusLights(output.left_rgb, output.right_rgb);
 }
 
@@ -401,6 +444,8 @@ void AppPetBase::onClose()
 {
     mclog::tagInfo(kTag, "close Project Kiwi app");
 
+    _poc_server_pending = false;
+    pet::hardware::stopPocServerSession();
     _wake_word.stop();
 
     // Sleep dimming is a temporary behaviour override, never a user setting.

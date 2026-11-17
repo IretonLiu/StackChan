@@ -6,6 +6,16 @@ int main()
 {
     using namespace pet::face;
 
+    // A scanline span from x=1.5 to x=4.25 has two fractional edge pixels.
+    assert(scanlineCoverageQ4(24, 68, 0) == 0);
+    assert(scanlineCoverageQ4(24, 68, 1) == 8);
+    assert(scanlineCoverageQ4(24, 68, 2) == 16);
+    assert(scanlineCoverageQ4(24, 68, 3) == 16);
+    assert(scanlineCoverageQ4(24, 68, 4) == 4);
+    assert(scanlineCoverageQ4(24, 68, 5) == 0);
+    // A very narrow span within one pixel must not get two paints.
+    assert(scanlineCoverageQ4(35, 41, 2) == 6);
+
     const Color eye{248, 245, 237};
     const Color shell{7, 16, 24};
     const uint16_t eye_pixel = packRgb565(eye);

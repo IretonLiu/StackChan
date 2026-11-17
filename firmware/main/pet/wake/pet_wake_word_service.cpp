@@ -6,6 +6,7 @@
 #include <esp_afe_sr_models.h>
 #include <esp_afe_sr_iface.h>
 #include <esp_ae_rate_cvt.h>
+#include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <model_path.h>
 
@@ -71,8 +72,8 @@ struct WakeRuntime {
     TaskHandle_t detect_task = nullptr;
     StaticTask_t capture_task_storage{};
     StaticTask_t detect_task_storage{};
-    StackType_t capture_task_stack[kCaptureTaskStackWords]{};
-    StackType_t detect_task_stack[kDetectTaskStackWords]{};
+    StackType_t* capture_task_stack = nullptr;
+    StackType_t* detect_task_stack = nullptr;
 };
 
 WakeRuntime s_runtime{};
@@ -121,6 +122,11 @@ bool initializeRuntime()
         s_runtime.status.store(PetWakeWordStatus::Fault, std::memory_order_release);
         return false;
     }
+    // Keep the wake pipeline unchanged when the shared package also contains
+    // the conversation-only neural VAD and noise-suppression models.
+    config->vad_model_name        = nullptr;
+    config->ns_model_name         = nullptr;
+    config->ns_init               = false;
     config->aec_init              = true;
     config->aec_mode              = AEC_MODE_SR_HIGH_PERF;
     config->afe_perferred_core    = 1;
@@ -168,6 +174,22 @@ bool initializeRuntime()
         }
     }
 
+    // The face scanline cache needs fast internal RAM. Wake task stacks can
+    // reside in PSRAM, leaving internal heap available to Wi-Fi/TLS and AFE.
+    s_runtime.capture_task_stack = static_cast<StackType_t*>(heap_caps_malloc(
+        kCaptureTaskStackWords * sizeof(StackType_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    s_runtime.detect_task_stack = static_cast<StackType_t*>(heap_caps_malloc(
+        kDetectTaskStackWords * sizeof(StackType_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (s_runtime.capture_task_stack == nullptr || s_runtime.detect_task_stack == nullptr) {
+        heap_caps_free(s_runtime.capture_task_stack);
+        heap_caps_free(s_runtime.detect_task_stack);
+        s_runtime.capture_task_stack = nullptr;
+        s_runtime.detect_task_stack = nullptr;
+        ESP_LOGE(kTag, "cannot allocate WakeNet task stacks in PSRAM");
+        s_runtime.status.store(PetWakeWordStatus::Fault, std::memory_order_release);
+        return false;
+    }
+
     s_runtime.capture_task = xTaskCreateStaticPinnedToCore(
         [](void*) {
             size_t buffered_samples = 0;
@@ -177,7 +199,12 @@ bool initializeRuntime()
             for (;;) {
                 if (!s_runtime.active.load(std::memory_order_acquire)) {
                     if (input_enabled) {
-                        PetHardware::setAudioInputEnabled(false);
+                        if (!PetHardware::setAudioInputEnabled(false)) {
+                            ESP_LOGE(kTag, "Cannot release microphone");
+                            s_runtime.status.store(PetWakeWordStatus::Fault, std::memory_order_release);
+                            vTaskDelay(pdMS_TO_TICKS(1000));
+                            continue;
+                        }
                         input_enabled = false;
                         s_runtime.input_active.store(false, std::memory_order_release);
                     }
@@ -187,9 +214,17 @@ bool initializeRuntime()
                     continue;
                 }
                 if (!input_enabled) {
-                    PetHardware::setAudioInputEnabled(true);
+                    if (!PetHardware::setAudioInputEnabled(true)) {
+                        // A transient codec/I2C error must not permanently disable
+                        // the wake phrase. Honor stop requests between retries.
+                        ESP_LOGW(kTag, "Cannot open microphone; retrying in one second");
+                        s_runtime.status.store(PetWakeWordStatus::Fault, std::memory_order_release);
+                        vTaskDelay(pdMS_TO_TICKS(1000));
+                        continue;
+                    }
                     input_enabled = true;
                     s_runtime.input_active.store(true, std::memory_order_release);
+                    s_runtime.status.store(PetWakeWordStatus::Listening, std::memory_order_release);
                 }
 
                 const size_t source_frames = s_runtime.source_sample_rate / 1000u * kCapturePeriodMs;

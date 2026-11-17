@@ -30,8 +30,9 @@ struct Segment {
 };
 
 struct CachedSpan {
-    int16_t first = 0;
-    int16_t last  = -1;
+    // Horizontal endpoints in 1/16-pixel units; end is exclusive.
+    int16_t first_q4 = 0;
+    int16_t end_q4 = 0;
 };
 
 struct CachedPath {
@@ -203,22 +204,23 @@ void buildCachedPath(const FacePath& path, CachedPath& cache)
             intersections[insertion] = value;
         }
         for (uint16_t pair = 0; pair + 1 < count; pair += 2) {
-            const int32_t first = std::max<int32_t>(0, static_cast<int32_t>(std::ceil(intersections[pair] - 0.5f)));
-            const int32_t last = std::min<int32_t>(kCanvasWidth - 1,
-                                                   static_cast<int32_t>(std::ceil(intersections[pair + 1] - 0.5f)) - 1);
-            if (first > last) continue;
+            const int32_t first = std::clamp<int32_t>(static_cast<int32_t>(std::lround(intersections[pair] * 16.0f)),
+                                                      0, kCanvasWidth * 16);
+            const int32_t end = std::clamp<int32_t>(static_cast<int32_t>(std::lround(intersections[pair + 1] * 16.0f)),
+                                                    0, kCanvasWidth * 16);
+            if (first >= end) continue;
             uint8_t& span_count = cache.counts[y];
             if (span_count == kMaxCachedSpansPerRow) {
                 cache.overflow = true;
                 return;
             }
-            cache.rows[y][span_count++] = {static_cast<int16_t>(first), static_cast<int16_t>(last)};
+            cache.rows[y][span_count++] = {static_cast<int16_t>(first), static_cast<int16_t>(end)};
         }
     }
 }
 
 template <typename Paint>
-void rasterizeBinary(const FacePath& path, CachedPath& cache, const lv_area_t& clip, Paint&& paint)
+void rasterizeScanline(const FacePath& path, CachedPath& cache, const lv_area_t& clip, Paint&& paint)
 {
     if (!path.style.fill || path.style.opacity <= 0.0f) return;
     if (!cache.valid || cache.geometry_hash != geometryHash(path)) buildCachedPath(path, cache);
@@ -226,9 +228,16 @@ void rasterizeBinary(const FacePath& path, CachedPath& cache, const lv_area_t& c
     for (int32_t y = clip.y1; y <= clip.y2; ++y) {
         for (uint8_t index = 0; index < cache.counts[y]; ++index) {
             const CachedSpan& span = cache.rows[y][index];
-            const int32_t first = std::max<int32_t>(clip.x1, span.first);
-            const int32_t last = std::min<int32_t>(clip.x2, span.last);
-            for (int32_t x = first; x <= last; ++x) paint(x, y);
+            const int32_t first = std::max<int32_t>(clip.x1, span.first_q4 / 16);
+            const int32_t last = std::min<int32_t>(clip.x2, (span.end_q4 - 1) / 16);
+            if (first > last) continue;
+            if (first == last) {
+                paint(first, y, scanlineCoverageQ4(span.first_q4, span.end_q4, first));
+                continue;
+            }
+            paint(first, y, scanlineCoverageQ4(span.first_q4, span.end_q4, first));
+            for (int32_t x = first + 1; x < last; ++x) paint(x, y, uint8_t{16});
+            paint(last, y, scanlineCoverageQ4(span.first_q4, span.end_q4, last));
         }
     }
 }
@@ -343,8 +352,8 @@ void LvglFaceRenderer::render(const FaceDrawing& drawing)
     const uint32_t coverage_stride = coverage_buffer_->header.stride;
     auto* coverage = reinterpret_cast<uint8_t*>(coverage_buffer_->data);
     started = esp_timer_get_time();
-    rasterizeBinary(*shell, s_cached_paths[shell_index], dirty, [&](int32_t x, int32_t y) {
-        coverage[static_cast<size_t>(y) * coverage_stride + static_cast<size_t>(x)] = 0xffu;
+    rasterizeScanline(*shell, s_cached_paths[shell_index], dirty, [&](int32_t x, int32_t y, uint8_t alpha) {
+        coverage[static_cast<size_t>(y) * coverage_stride + static_cast<size_t>(x)] = alpha;
     });
     last_stage_metrics_.coverage_us = static_cast<uint32_t>(esp_timer_get_time() - started);
 
@@ -362,24 +371,27 @@ void LvglFaceRenderer::render(const FaceDrawing& drawing)
         if (!pathArea(path, path_area) || !intersects(path_area, dirty)) continue;
         started = esp_timer_get_time();
         if (path.masked_occluder) {
-            rasterizeBinary(path, s_cached_paths[order[ordered]], dirty, [&](int32_t x, int32_t y) {
+            rasterizeScanline(path, s_cached_paths[order[ordered]], dirty, [&](int32_t x, int32_t y, uint8_t alpha) {
                 const size_t offset = static_cast<size_t>(y) * destination_stride + static_cast<size_t>(x);
-                if (coverage[static_cast<size_t>(y) * coverage_stride + static_cast<size_t>(x)] != 0) {
+                const uint8_t mask = coverage[static_cast<size_t>(y) * coverage_stride + static_cast<size_t>(x)];
+                if (mask != 0) {
                     // Eyelids normally overwrite the eye. During waking their
                     // authored opacity fades to zero, so apply that authored
                     // transparency rather than treating every non-zero spring
                     // value as a fully closed lid.
-                    destination[offset] = compositeMaskedOccluderRgb565(face_color, path.style.opacity,
-                                                                          destination[offset]);
+                    const uint8_t edge = std::min(alpha, mask);
+                    const float opacity = edge == 16 ? path.style.opacity : path.style.opacity * edge / 16.0f;
+                    destination[offset] = compositeMaskedOccluderRgb565(face_color, opacity, destination[offset]);
                 }
             });
             last_stage_metrics_.occluder_us += static_cast<uint32_t>(esp_timer_get_time() - started);
         } else {
-            rasterizeBinary(path, s_cached_paths[order[ordered]], dirty, [&](int32_t x, int32_t y) {
+            rasterizeScanline(path, s_cached_paths[order[ordered]], dirty, [&](int32_t x, int32_t y, uint8_t alpha) {
                 const size_t offset = static_cast<size_t>(y) * destination_stride + static_cast<size_t>(x);
-                destination[offset] = path.style.opacity >= 1.0f
+                destination[offset] = path.style.opacity >= 1.0f && alpha == 16
                                           ? packRgb565(path.style.color)
-                                          : sourceOverRgb565(path.style.color, path.style.opacity, destination[offset]);
+                                          : sourceOverRgb565(path.style.color, path.style.opacity * alpha / 16.0f,
+                                                             destination[offset]);
             });
             last_stage_metrics_.ink_us += static_cast<uint32_t>(esp_timer_get_time() - started);
         }

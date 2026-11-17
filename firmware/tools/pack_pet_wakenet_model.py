@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pack exactly one ESP-SR WakeNet model for the minimal Pet Base image."""
+"""Pack selected ESP-SR models for the minimal Pet Base image."""
 
 import argparse
 import pathlib
@@ -7,7 +7,11 @@ import struct
 import sys
 
 _STRING_SIZE = 32
-_REQUIRED_FILES = ("_MODEL_INFO_", "wn9_data", "wn9_index")
+_REQUIRED_FILES = {
+    "wn9_histackchan_tts3": ("_MODEL_INFO_", "wn9_data", "wn9_index"),
+    "vadnet1_medium": ("_MODEL_INFO_", "vadn1_data", "vadn1_index"),
+    "nsnet2": ("_MODEL_INFO_", "nsnet2_data", "nsnet2_index"),
+}
 
 
 def fixed_string(value: str) -> bytes:
@@ -19,42 +23,48 @@ def fixed_string(value: str) -> bytes:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model-dir", type=pathlib.Path, required=True)
+    parser.add_argument("--model-dir", type=pathlib.Path, required=True, action="append")
     parser.add_argument("--output", type=pathlib.Path, required=True)
     args = parser.parse_args()
 
-    model_dir = args.model_dir.resolve()
-    if not model_dir.is_dir():
-        raise ValueError(f"model directory does not exist: {model_dir}")
+    models: list[tuple[str, list[tuple[str, bytes]]]] = []
+    for directory in args.model_dir:
+        model_dir = directory.resolve()
+        if not model_dir.is_dir():
+            raise ValueError(f"model directory does not exist: {model_dir}")
+        model_name = model_dir.name
+        if model_name not in _REQUIRED_FILES:
+            raise ValueError(f"unsupported model: {model_name}")
+        if any(existing == model_name for existing, _ in models):
+            raise ValueError(f"duplicate model: {model_name}")
+        files: list[tuple[str, bytes]] = []
+        for name in _REQUIRED_FILES[model_name]:
+            path = model_dir / name
+            if not path.is_file():
+                raise ValueError(f"required model file is missing: {path}")
+            files.append((name, path.read_bytes()))
+        models.append((model_name, files))
 
-    files: list[tuple[str, bytes]] = []
-    for name in _REQUIRED_FILES:
-        path = model_dir / name
-        if not path.is_file():
-            raise ValueError(f"required WakeNet model file is missing: {path}")
-        files.append((name, path.read_bytes()))
-
-    model_name = model_dir.name
-    header_size = 4 + 32 + 4 + len(files) * (32 + 4 + 4)
-    header = bytearray(struct.pack("<I", 1))
-    header.extend(fixed_string(model_name))
-    header.extend(struct.pack("<I", len(files)))
-
+    header_size = 4 + sum(32 + 4 + len(files) * (32 + 4 + 4) for _, files in models)
+    header = bytearray(struct.pack("<I", len(models)))
     offset = header_size
     payload = bytearray()
-    for name, content in files:
-        header.extend(fixed_string(name))
-        header.extend(struct.pack("<I", offset))
-        header.extend(struct.pack("<I", len(content)))
-        payload.extend(content)
-        offset += len(content)
+    for model_name, files in models:
+        header.extend(fixed_string(model_name))
+        header.extend(struct.pack("<I", len(files)))
+        for name, content in files:
+            header.extend(fixed_string(name))
+            header.extend(struct.pack("<I", offset))
+            header.extend(struct.pack("<I", len(content)))
+            payload.extend(content)
+            offset += len(content)
 
     if len(header) != header_size:
         raise RuntimeError("internal model-package size calculation mismatch")
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(header + payload)
-    print(f"packed {model_name}: {args.output} ({args.output.stat().st_size} bytes)")
+    print(f"packed {', '.join(name for name, _ in models)}: {args.output} ({args.output.stat().st_size} bytes)")
     return 0
 
 

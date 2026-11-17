@@ -19,13 +19,11 @@ struct LvglFaceRenderStageMetrics {
 };
 
 /**
- * Binary software face rasterizer presented through an LVGL canvas.
+ * Software scanline face rasterizer presented through an LVGL canvas.
  *
- * LVGL owns display lifecycle and DMA presentation only. Opaque authored
- * paths are scan-converted directly into the persistent RGB565 framebuffer with
- * overwrite semantics, so overlapping face parts never receive SRC_OVER
- * vector blending. Masked eyelids are a binary intersection with the face
- * shell coverage and likewise overwrite the underlying eye.
+ * Fully covered opaque pixels overwrite; only horizontal boundary pixels
+ * receive fractional coverage. Eyelids remain clipped to the face shell and
+ * overwrite eyes away from their boundaries.
  */
 class LvglFaceRenderer {
 public:
@@ -48,7 +46,7 @@ private:
 
     lv_obj_t* canvas_               = nullptr;
     lv_draw_buf_t* draw_buffer_     = nullptr;
-    // One byte per pixel is used as a binary face-shell coverage bit.
+    // One byte per pixel stores 0..16 face-shell coverage.
     lv_draw_buf_t* coverage_buffer_ = nullptr;
     Color drawing_background_{};
     FaceDrawing previous_drawing_{};

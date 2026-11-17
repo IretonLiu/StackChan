@@ -17,6 +17,68 @@ config STACKCHAN_ENABLE_XIAOZHI_RUNTIME
         wake-word code, and remote-avatar services. This does not control the
         small inherited board compatibility layer required by Pet Base.
 
+config PET_BASELINE_NO_WAKE
+    bool "Disable WakeNet for pet-only performance baseline"
+    depends on STACKCHAN_MINIMAL_PET_BASE
+    default n
+    help
+        Measurement-only build: do not start or restart wake-word capture.
+        Local face, servo, touch, light and procedural sound behavior remain.
+
+config PET_POC_WIFI
+    bool "Enable local PoC Wi-Fi bootstrap"
+    depends on STACKCHAN_MINIMAL_PET_BASE
+    default n
+    help
+        Development only. Connect asynchronously using build-time credentials.
+        Credentials are embedded in the image and are not protected from
+        physical flash access. Do not use on untrusted production devices.
+
+config PET_POC_SERVER
+    bool "Enable local PoC server handshake"
+    depends on PET_POC_WIFI
+    default n
+    help
+        Development-only wake-triggered WSS handshake using a private local CA.
+        Token and server identity are embedded in the firmware build.
+
+config PET_POC_SERVER_TEST_ON_CONNECT
+    bool "Run one WSS smoke test after Wi-Fi connects"
+    depends on PET_POC_SERVER
+    default n
+    help
+        Test-only. The normal server handshake remains wake-triggered.
+
+config PET_POC_SERVER_HOST
+    string "PoC server TLS hostname or IP"
+    depends on PET_POC_SERVER
+    default ""
+
+config PET_POC_SERVER_PORT
+    int "PoC server TLS port"
+    depends on PET_POC_SERVER
+    range 1 65535
+    default 8443
+
+config PET_POC_SERVER_TOKEN
+    string "PoC device bearer token"
+    depends on PET_POC_SERVER
+    default ""
+    help
+        Secret embedded in the image. Do not share sdkconfig or binary artifacts.
+
+config PET_POC_WIFI_SSID
+    string "PoC Wi-Fi SSID"
+    depends on PET_POC_WIFI
+    default ""
+
+config PET_POC_WIFI_PASSWORD
+    string "PoC Wi-Fi password"
+    depends on PET_POC_WIFI
+    default ""
+    help
+        A build-time secret. Keep sdkconfig defaults and build artifacts private.
+
 endmenu
 
 menu "StackChan Server"

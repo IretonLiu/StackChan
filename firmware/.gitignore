@@ -65,6 +65,8 @@ obj/
 sdkconfig
 sdkconfig.old
 sdkconfig.defaults.local
+pet_configs/*.defaults.local
+pet_configs/kiwi_poc_ca.pem
 
 xiaozhi-esp32/
 

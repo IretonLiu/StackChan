@@ -22,6 +22,7 @@ constexpr uint32_t kHappyPink = 0xFF5C96;
 constexpr uint32_t kAlertYellow = 0xFFD21F;
 constexpr uint32_t kStartledAmber = 0xFF9D00;
 constexpr uint32_t kSleepPurple = 0x9B48D0;
+constexpr uint32_t kSessionRed = 0xC00000;
 
 bool elapsed(uint32_t now_ms, uint32_t deadline_ms)
 {
@@ -37,6 +38,7 @@ void PetLightBehaviourController::initialize(uint32_t now_ms)
     next_update_ms_    = now_ms;
     yaw_valid_         = false;
     last_output_valid_ = false;
+    session_active_    = false;
 }
 
 void PetLightBehaviourController::notifyBehaviourCommand(PetFaceAnimationCommand command, uint32_t now_ms)
@@ -72,8 +74,12 @@ void PetLightBehaviourController::notifyBehaviourCommand(PetFaceAnimationCommand
 }
 
 PetLightOutput PetLightBehaviourController::advance(uint32_t now_ms, bool servo_power_enabled, bool servo_moving,
-                                                     int16_t current_yaw)
+                                                     int16_t current_yaw, bool session_active)
 {
+    if (session_active != session_active_) {
+        session_active_ = session_active;
+        next_update_ms_ = now_ms;
+    }
     if ((override_ == Override::Alert || override_ == Override::Startled || override_ == Override::Wake) &&
         elapsed(now_ms, override_until_ms_))
         override_ = Override::None;
@@ -87,6 +93,9 @@ PetLightOutput PetLightBehaviourController::advance(uint32_t now_ms, bool servo_
 
     if (!elapsed(now_ms, next_update_ms_)) return {};
     next_update_ms_ = now_ms + kUpdateIntervalMs;
+
+    // The recording indicator takes precedence over decorative/emotion lights.
+    if (session_active_) return emit(kSessionRed, kSessionRed);
 
     switch (override_) {
         case Override::Happy: {

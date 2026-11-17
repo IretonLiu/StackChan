@@ -38,6 +38,15 @@ inline uint16_t sourceOverRgb565(Color source, float opacity, uint16_t destinati
     return packRgb565(result);
 }
 
+// Horizontal scanline endpoints use 1/16-pixel units. This covers only the
+// two edge pixels; fully covered interior pixels remain opaque overwrites.
+inline uint8_t scanlineCoverageQ4(int16_t first_q4, int16_t end_q4, int32_t x)
+{
+    const int32_t left = std::max<int32_t>(first_q4, x * 16);
+    const int32_t right = std::min<int32_t>(end_q4, (x + 1) * 16);
+    return static_cast<uint8_t>(std::clamp<int32_t>(right - left, 0, 16));
+}
+
 /**
  * Apply a face-shell occluder after binary shell coverage has accepted it.
  * Fully opaque lids overwrite eye pixels; authored fractional opacity is used
