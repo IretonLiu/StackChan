@@ -11,6 +11,7 @@
 #include <esp_timer.h>
 #include <pet/audio/pet_audio_player.h>
 #include <pet/audio/pet_audio_programs.h>
+#include <pet/behaviour/pet_listening_cue.h>
 #include <pet/preset/face_preset_registry.h>
 #include <pet/preset/face_preset_renderer.h>
 #include <pet/wake/pet_wake_sound.h>
@@ -103,6 +104,14 @@ void AppPetBase::onCreate()
     mclog::tagInfo(kTag, "create Project Kiwi app");
 }
 
+pet::behaviour::PetExpressionSubmitResult AppPetBase::submitExpression(
+    const pet::behaviour::PetExpressionRequest& request)
+{
+    if (!pet::behaviour::validExpressionRequest(request)) return pet::behaviour::PetExpressionSubmitResult::Invalid;
+    if (!_accept_expressions.load(std::memory_order_acquire)) return pet::behaviour::PetExpressionSubmitResult::Busy;
+    return _expression_mailbox.submit(request);
+}
+
 void AppPetBase::onOpen()
 {
     mclog::tagInfo(kTag, "open Project Kiwi app");
@@ -156,7 +165,10 @@ void AppPetBase::onOpen()
     _wake_word_resume_ms           = 0;
     _pending_sound                  = nullptr;
     _wake_ack_pending               = false;
+    _wake_fault_reported            = false;
     _poc_server_pending             = false;
+    _poc_server_retry_ms            = 0;
+    pet::behaviour::petProcessingCuePending.store(false, std::memory_order_release);
 #if !CONFIG_PET_BASELINE_NO_WAKE
     if (!_wake_word.start()) {
         mclog::tagError(kTag, "WakeNet service failed to start");
@@ -168,6 +180,9 @@ void AppPetBase::onOpen()
 
     _last_stackchan_update_ms = now;
     _last_face_update_ms      = now;
+    pet::behaviour::PetExpressionRequest stale_request;
+    static_cast<void>(_expression_mailbox.take(stale_request));
+    _accept_expressions.store(true, std::memory_order_release);
 }
 
 void AppPetBase::onRunning()
@@ -184,13 +199,38 @@ void AppPetBase::onRunning()
         if (result != ESP_OK) mclog::tagError(kTag, "PoC Wi-Fi initialization failed: {}", esp_err_to_name(result));
     }
 #endif
-#if CONFIG_PET_POC_SERVER_TEST_ON_CONNECT
-    if (!_poc_server_smoke_attempted && pet::hardware::pocWifiConnected()) {
-        _poc_server_smoke_attempted = true;
+#if CONFIG_PET_POC_SERVER
+    // Presence is independent of microphone ownership. Retry without blocking
+    // the local face loop when the server or Wi-Fi is unavailable.
+    if (pet::hardware::pocWifiConnected() && !pet::hardware::pocServerConnectionActive() &&
+        static_cast<int32_t>(now - _poc_server_retry_ms) >= 0) {
+        _poc_server_retry_ms = now + 5000;
         if (!pet::hardware::startPocServerHandshake(false))
-            mclog::tagWarn(kTag, "PoC automatic handshake could not start");
+            mclog::tagWarn(kTag, "PoC presence connection could not start");
     }
 #endif
+
+    // Process remote requests before local inputs so a local interaction in
+    // the same tick always wins.
+    processServerExpression(now);
+    if (pet::behaviour::petProcessingCuePending.exchange(false, std::memory_order_acq_rel) &&
+        speechSessionActive() && _preset != nullptr &&
+        _animation_runtime.active_goal == _animation_runtime.default_goal &&
+        _behaviour.beginProcessingCue(now) == pet::behaviour::PetExpressionPolicyResult::Allowed) {
+        if (pet::preset::dispatchFaceAnimationGoal(*_preset,
+                pet::behaviour::expressionGoalId(pet::behaviour::PetExpression::Alert),
+                _preset_evaluation, _animation_runtime, true))
+            _pose_dirty = true;
+        else {
+            _behaviour.cancelServerExpression();
+            mclog::tagError(kTag, "processing cue animation could not start");
+        }
+    }
+    pet::behaviour::PetExpressionRequest expression_request;
+    if (_expression_mailbox.take(expression_request)) {
+        if (startExpression(expression_request, now) != pet::behaviour::PetCommandStatus::Started)
+            mclog::tagWarn(kTag, "expression request rejected by local policy");
+    }
 
     if (_screen_tapped.exchange(false, std::memory_order_acq_rel)) {
         applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::ScreenTap, now, brightness), now);
@@ -214,6 +254,12 @@ void AppPetBase::onRunning()
     const bool swipe_forward  = PetHardware::consumeHeadInteraction(PetHeadInteraction::SwipeForward);
     const bool swipe_backward = PetHardware::consumeHeadInteraction(PetHeadInteraction::SwipeBackward);
     if (swipe_forward || swipe_backward) {
+        // Bound diagnostic output even if a noisy sensor generates repeated gestures.
+        static uint32_t last_head_stroke_log_ms = 0;
+        if (now - last_head_stroke_log_ms >= 2000) {
+            mclog::tagInfo(kTag, "head-stroke input forward={} backward={}", swipe_forward, swipe_backward);
+            last_head_stroke_log_ms = now;
+        }
         applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::HeadStroke, now, brightness), now);
     }
     if (PetHardware::consumeHeadInteraction(PetHeadInteraction::Release)) {
@@ -222,8 +268,13 @@ void AppPetBase::onRunning()
     if (PetHardware::consumeShake()) {
         applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::Shake, now, brightness), now);
     }
-    applyBehaviourOutput(_behaviour.advance(now, brightness), now);
+    applyBehaviourOutput(_behaviour.advance(now, brightness, speechSessionActive()), now);
     dispatchPendingAudio(now);
+    const bool wake_fault = _wake_word.status() == pet::wake::PetWakeWordStatus::Fault;
+    if (wake_fault && !_wake_fault_reported) {
+        mclog::tagError(kTag, "WakeNet fault: wake phrase unavailable; check microphone/codec");
+    }
+    _wake_fault_reported = wake_fault;
 
     if (_preset != nullptr && now - _last_face_update_ms >= kStackChanUpdateIntervalMs) {
         const uint32_t face_tick_ms = now - _last_face_update_ms;
@@ -343,6 +394,64 @@ void AppPetBase::onRunning()
     }
 }
 
+bool AppPetBase::speechSessionActive() const
+{
+    return _poc_server_pending || pet::hardware::pocServerSessionActive() ||
+           pet::hardware::pocAudioSessionActive();
+}
+
+pet::behaviour::PetCommandStatus AppPetBase::startExpression(
+    const pet::behaviour::PetExpressionRequest& request, uint32_t now_ms)
+{
+    using namespace pet::behaviour;
+    if (!validExpressionRequest(request)) return PetCommandStatus::Invalid;
+    if (_preset == nullptr) return PetCommandStatus::Unsupported;
+    if (_animation_runtime.active_goal != _animation_runtime.default_goal && !_behaviour.processingCueActive())
+        return PetCommandStatus::Busy;
+    const auto decision = _behaviour.beginServerExpression(request, now_ms, speechSessionActive());
+    if (decision == PetExpressionPolicyResult::Invalid) return PetCommandStatus::Invalid;
+    if (decision != PetExpressionPolicyResult::Allowed) return PetCommandStatus::Busy;
+    if (!pet::preset::dispatchFaceAnimationGoal(*_preset, expressionGoalId(request.expression),
+                                                _preset_evaluation, _animation_runtime, true)) {
+        _behaviour.cancelServerExpression();
+        return PetCommandStatus::Unsupported;
+    }
+    _pose_dirty = true;
+    return PetCommandStatus::Started;
+}
+
+void AppPetBase::processServerExpression(uint32_t now_ms)
+{
+    using namespace pet::behaviour;
+    if (_has_pending_command_result) {
+        const auto result = petCommandBridge.finish(_pending_command_result, _pending_command_status);
+        if (result == PetCommandBridge::Finish::Retry) return;
+        _has_pending_command_result = false;
+    }
+    PetCommand command;
+    if (!petCommandBridge.take(command)) return;
+    if (!petCommandBridge.isCurrent(command)) return;
+    _pending_command_result = command;
+    if (static_cast<uint32_t>(now_ms - command.received_ms) >= command.ttl_ms) {
+        _pending_command_status = PetCommandStatus::Expired;
+    } else if (command.kind == PetCommandKind::Rest) {
+        PetFaceBehaviourOutput output;
+        const auto decision = _behaviour.requestRest(now_ms, PetHardware::displayBrightness(), speechSessionActive(), output);
+        if (decision == PetExpressionPolicyResult::Allowed) {
+            applyBehaviourOutput(output, now_ms);
+            _pending_command_status = PetCommandStatus::Started;
+        } else {
+            _pending_command_status = decision == PetExpressionPolicyResult::Busy ? PetCommandStatus::Busy
+                                                                                   : PetCommandStatus::Invalid;
+        }
+    } else {
+        _pending_command_status = startExpression(command.request, now_ms);
+    }
+    _has_pending_command_result = true;
+    const auto result = petCommandBridge.finish(_pending_command_result, _pending_command_status);
+    if (result != PetCommandBridge::Finish::Retry) _has_pending_command_result = false;
+}
+
 void AppPetBase::onScreenTap(lv_event_t* event)
 {
     auto* app = static_cast<AppPetBase*>(lv_event_get_user_data(event));
@@ -370,6 +479,14 @@ void AppPetBase::applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutp
     // The LED policy follows semantic commands, including ones whose authored
     // face goal does not exist in this preset.
     _lights.notifyBehaviourCommand(output.animation, now_ms);
+    if (output.reset_expression && _preset != nullptr) {
+        if (!pet::preset::dispatchFaceAnimationGoal(*_preset, _preset->default_animation_goal_id,
+                                                    _preset_evaluation, _animation_runtime)) {
+            mclog::tagError(kTag, "cannot restore local expression");
+        } else {
+            _pose_dirty = true;
+        }
+    }
     const pet::preset::FaceAnimationEvent event = animationEvent(output.animation);
     if (event == pet::preset::FaceAnimationEvent::None || _preset == nullptr) return;
     if (!pet::preset::dispatchFaceAnimation(*_preset, event, _preset_evaluation, _animation_runtime)) {
@@ -443,6 +560,11 @@ void AppPetBase::updateLights(uint32_t now_ms)
 void AppPetBase::onClose()
 {
     mclog::tagInfo(kTag, "close Project Kiwi app");
+    _accept_expressions.store(false, std::memory_order_release);
+    pet::behaviour::petProcessingCuePending.store(false, std::memory_order_release);
+    _has_pending_command_result = false;
+    pet::behaviour::PetExpressionRequest ignored;
+    static_cast<void>(_expression_mailbox.take(ignored));
 
     _poc_server_pending = false;
     pet::hardware::stopPocServerSession();

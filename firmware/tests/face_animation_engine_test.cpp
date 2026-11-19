@@ -67,6 +67,35 @@ void testCompiledTrackAndEventExpiry()
     assert(runtime.active_goal == runtime.default_goal);
 }
 
+void testSemanticGoalCanBeHeldAndLocalEventsCancelHold()
+{
+    const FacePoseTargetDefinition idle_targets[] = {{0, FacePoseChannel::TransformScaleY, 0, 1.0f, response()}};
+    const FacePoseTargetDefinition alert_targets[] = {{0, FacePoseChannel::TransformScaleY, 0, 1.4f, response()}};
+    const FacePoseDefinition poses[] = {{"idle", idle_targets, 1}, {"alert", alert_targets, 1}};
+    const FaceAnimationGoalDefinition goals[] = {
+        {"idle", "idle", kNoFaceAnimationEvent, 0, 0, nullptr, 0},
+        {"alert", "alert", faceAnimationEventMask(FaceAnimationEvent::ScreenTap), 10, 100, nullptr, 0},
+    };
+    const FacePresetDefinition preset{"test", {}, nullptr, 0, poses, 2, goals, 2, "idle"};
+    FacePresetEvaluation evaluation = base();
+    FaceAnimationRuntime runtime;
+    runtime.pose.response_function = snap;
+    assert(initializeFaceAnimation(preset, evaluation, runtime));
+    assert(!dispatchFaceAnimationGoal(preset, "missing", evaluation, runtime, true));
+    assert(runtime.active_goal == runtime.default_goal);
+    assert(dispatchFaceAnimationGoal(preset, "alert", evaluation, runtime, true));
+    assert(advanceFaceAnimation(preset, 1.0f, evaluation, runtime));
+    assert(runtime.active_goal == &goals[1] && runtime.hold_active_goal);
+    // A local event replaces the remote hold and returns to authored timing.
+    assert(dispatchFaceAnimation(preset, FaceAnimationEvent::ScreenTap, evaluation, runtime));
+    assert(!runtime.hold_active_goal);
+    assert(advanceFaceAnimation(preset, 0.11f, evaluation, runtime));
+    assert(runtime.active_goal == runtime.default_goal);
+    assert(dispatchFaceAnimationGoal(preset, "alert", evaluation, runtime, true));
+    assert(dispatchFaceAnimationGoal(preset, "idle", evaluation, runtime));
+    assert(runtime.active_goal == runtime.default_goal && !runtime.hold_active_goal);
+}
+
 void testSchemaEventsSelectHighestPriorityAndLatch()
 {
     const FacePoseTargetDefinition idle_targets[] = {{0, FacePoseChannel::TransformScaleY, 0, 1.0f, response()}};
@@ -190,6 +219,7 @@ void testProceduralSourceUsesTheSameChannelPath()
 int main()
 {
     testCompiledTrackAndEventExpiry();
+    testSemanticGoalCanBeHeldAndLocalEventsCancelHold();
     testSchemaEventsSelectHighestPriorityAndLatch();
     testCaptureStartUsesTheLivePoseValue();
     testGuardBlendsChannelsDroppedByTheDestinationPose();

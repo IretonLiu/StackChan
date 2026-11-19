@@ -73,6 +73,34 @@ class FacePresetCompilerTest(unittest.TestCase):
                                     "-o", str(directory / "generated_test.o")], capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
 
+    def test_sad_and_angry_poses_keep_idle_channels_and_opposite_lid_slants(self):
+        scene = json.loads(KIWI_V2.read_text())
+        poses = {pose["id"]: pose for pose in scene["poses"]}
+
+        def targets(name):
+            return {(t["node"], t["channel"], t.get("element")): t["value"]
+                    for t in poses[name]["targets"]}
+
+        idle, angry, sad = (targets(name) for name in ("idle", "angry", "sad"))
+        self.assertEqual(set(idle), set(angry))
+        self.assertEqual(set(idle), set(sad))
+        left_ear = ("left-ear", "transform.rotation_degrees", None)
+        right_ear = ("right-ear", "transform.rotation_degrees", None)
+        left_lid = ("left-eyelid-mask", "transform.rotation_degrees", None)
+        right_lid = ("right-eyelid-mask", "transform.rotation_degrees", None)
+        self.assertLess(sad[left_ear], idle[left_ear])
+        self.assertEqual(sad[right_ear], -sad[left_ear])
+        self.assertAlmostEqual(sad[("left-ear", "transform.translation_x", None)] +
+                               sad[("right-ear", "transform.translation_x", None)], 320)
+        self.assertEqual(sad[("left-ear", "transform.translation_y", None)],
+                         sad[("right-ear", "transform.translation_y", None)])
+        self.assertGreater(angry[left_ear], idle[left_ear])
+        self.assertLess(angry[right_ear], idle[right_ear])
+        self.assertGreater(angry[left_lid], 0)
+        self.assertLess(angry[right_lid], 0)
+        self.assertLess(sad[left_lid], 0)
+        self.assertGreater(sad[right_lid], 0)
+
     def test_invalid_scenes_fail_with_actionable_errors(self):
         base = json.loads(VALID.read_text())
         cases = [

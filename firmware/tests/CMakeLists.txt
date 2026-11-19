@@ -76,6 +76,34 @@ target_compile_features(pet_hardware_policy_test PRIVATE cxx_std_17)
 
 add_test(NAME pet_hardware_policy_test COMMAND $<TARGET_FILE:pet_hardware_policy_test>)
 
+add_test(NAME pet_intent_contract_generated_test
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_pet_intent_contract.py --check --cpp-only)
+
+add_executable(pet_intent_json_test pet_intent_json_test.cpp)
+target_include_directories(pet_intent_json_test PRIVATE ../main)
+target_compile_features(pet_intent_json_test PRIVATE cxx_std_17)
+target_compile_definitions(pet_intent_json_test PRIVATE PET_INTENT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../pet_protocol/intent-fixtures.json")
+if(DEFINED ENV{IDF_PATH} AND EXISTS "$ENV{IDF_PATH}/components/json/cJSON/cJSON.c")
+    enable_language(C)
+    target_sources(pet_intent_json_test PRIVATE "$ENV{IDF_PATH}/components/json/cJSON/cJSON.c")
+    target_include_directories(pet_intent_json_test PRIVATE "$ENV{IDF_PATH}/components/json/cJSON")
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(CJSON REQUIRED IMPORTED_TARGET libcjson)
+    target_link_libraries(pet_intent_json_test PRIVATE PkgConfig::CJSON)
+endif()
+add_test(NAME pet_intent_json_test COMMAND $<TARGET_FILE:pet_intent_json_test>)
+
+add_executable(pet_wake_capture_policy_test pet_wake_capture_policy_test.cpp)
+target_include_directories(pet_wake_capture_policy_test PRIVATE ../main)
+target_compile_features(pet_wake_capture_policy_test PRIVATE cxx_std_17)
+add_test(NAME pet_wake_capture_policy_test COMMAND $<TARGET_FILE:pet_wake_capture_policy_test>)
+
+add_executable(pet_wifi_retry_policy_test pet_wifi_retry_policy_test.cpp)
+target_include_directories(pet_wifi_retry_policy_test PRIVATE ../main)
+target_compile_features(pet_wifi_retry_policy_test PRIVATE cxx_std_17)
+add_test(NAME pet_wifi_retry_policy_test COMMAND $<TARGET_FILE:pet_wifi_retry_policy_test>)
+
 add_executable(pairing_window_test
     pairing_window_test.cpp
     ../main/pet/provisioning/pairing_window.cpp

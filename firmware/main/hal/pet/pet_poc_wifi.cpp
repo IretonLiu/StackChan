@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "pet_poc_wifi.h"
+#include "pet_wifi_retry_policy.h"
 
 #include <sdkconfig.h>
 
@@ -7,34 +8,57 @@
 #include <esp_event.h>
 #include <esp_log.h>
 #include <esp_netif.h>
+#include <esp_timer.h>
 #include <esp_wifi.h>
 #include <atomic>
 #include <cstring>
 
 namespace {
 constexpr const char* kTag = "PetPocWifi";
-constexpr unsigned kMaxRetries = 5;
 std::atomic_bool s_connected{false};
-unsigned s_retries = 0;
+std::atomic<uint32_t> s_retry_attempt{0};
+esp_timer_handle_t s_retry_timer = nullptr;
 bool s_started = false;
+
+void scheduleReconnect()
+{
+    if (s_connected.load(std::memory_order_acquire)) return;
+    const uint32_t attempt = s_retry_attempt.fetch_add(1, std::memory_order_relaxed);
+    const uint32_t delay_ms = pet::hardware::wifiRetryDelayMs(attempt);
+    const esp_err_t result = esp_timer_start_once(s_retry_timer, static_cast<uint64_t>(delay_ms) * 1000u);
+    // A pending timer already guarantees another attempt; event and timer
+    // callbacks can both request one during the same disconnect.
+    if (result != ESP_OK && result != ESP_ERR_INVALID_STATE)
+        ESP_LOGE(kTag, "cannot schedule Wi-Fi reconnect: %s", esp_err_to_name(result));
+}
+
+void reconnect(void*)
+{
+    if (s_connected.load(std::memory_order_acquire)) return;
+    const esp_err_t result = esp_wifi_connect();
+    if (result != ESP_OK) {
+        ESP_LOGW(kTag, "Wi-Fi reconnect failed: %s", esp_err_to_name(result));
+        scheduleReconnect();
+    }
+}
 
 void onEvent(void*, esp_event_base_t base, int32_t id, void*)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
         const esp_err_t result = esp_wifi_connect();
-        if (result != ESP_OK) ESP_LOGE(kTag, "initial association failed: %s", esp_err_to_name(result));
+        if (result != ESP_OK) {
+            ESP_LOGW(kTag, "initial association failed: %s", esp_err_to_name(result));
+            scheduleReconnect();
+        }
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         s_connected.store(false, std::memory_order_release);
-        if (s_retries < kMaxRetries) {
-            ++s_retries;
-            const esp_err_t result = esp_wifi_connect();
-            if (result != ESP_OK) ESP_LOGE(kTag, "reconnect failed: %s", esp_err_to_name(result));
-        } else {
-            ESP_LOGW(kTag, "association retries exhausted; continuing offline");
-        }
+        scheduleReconnect();
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
-        s_retries = 0;
         s_connected.store(true, std::memory_order_release);
+        s_retry_attempt.store(0, std::memory_order_relaxed);
+        const esp_err_t result = esp_timer_stop(s_retry_timer);
+        if (result != ESP_OK && result != ESP_ERR_INVALID_STATE)
+            ESP_LOGE(kTag, "cannot cancel Wi-Fi reconnect timer: %s", esp_err_to_name(result));
         ESP_LOGI(kTag, "Wi-Fi connected");
     }
 }
@@ -66,6 +90,14 @@ esp_err_t startPocWifi()
     wifi_config_t config{};
     std::memcpy(config.sta.ssid, ssid, sizeof(ssid));
     std::memcpy(config.sta.password, password, sizeof(password));
+    const esp_timer_create_args_t retry_timer_config = {
+        .callback = reconnect,
+        .arg = nullptr,
+        .dispatch_method = ESP_TIMER_TASK,
+        .name = "pet_wifi_retry",
+        .skip_unhandled_events = true,
+    };
+    if ((result = esp_timer_create(&retry_timer_config, &s_retry_timer)) != ESP_OK) return result;
     if ((result = esp_wifi_set_mode(WIFI_MODE_STA)) != ESP_OK) return result;
     if ((result = esp_wifi_set_config(WIFI_IF_STA, &config)) != ESP_OK) return result;
     if ((result = esp_wifi_start()) != ESP_OK) return result;

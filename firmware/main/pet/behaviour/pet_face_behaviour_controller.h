@@ -3,6 +3,8 @@
  */
 #pragma once
 
+#include "pet_expression.h"
+
 #include <cstdint>
 
 namespace pet::behaviour {
@@ -30,6 +32,8 @@ enum class PetFaceAnimationCommand : uint8_t {
 
 struct PetFaceBehaviourOutput {
     PetFaceAnimationCommand animation = PetFaceAnimationCommand::None;
+    // Return a transient server expression to the current local baseline.
+    bool reset_expression              = false;
     bool brightness_changed            = false;
     uint8_t brightness                 = 0;
     // Servo effects are emitted by the same state machine as the face. The
@@ -42,6 +46,8 @@ struct PetFaceBehaviourOutput {
     int16_t servo_pitch      = 0;
     uint16_t servo_speed     = 0;
 };
+
+enum class PetExpressionPolicyResult : uint8_t { Allowed, Busy, Invalid };
 
 enum class PetFaceBehaviourState : uint8_t {
     Awake,
@@ -66,7 +72,21 @@ public:
     [[nodiscard]] PetFaceBehaviourOutput initialize(uint32_t now_ms);
     [[nodiscard]] PetFaceBehaviourOutput handle(PetFaceInput input, uint32_t now_ms,
                                                 uint8_t current_brightness);
-    [[nodiscard]] PetFaceBehaviourOutput advance(uint32_t now_ms, uint8_t current_brightness);
+    // A wake-triggered audio session inhibits automatic sleep; idle network
+    // presence alone does not. The sleep timer restarts when the session ends.
+    [[nodiscard]] PetFaceBehaviourOutput advance(uint32_t now_ms, uint8_t current_brightness,
+                                                  bool audio_session_active = false);
+
+    // Policy acceptance is not an animation acknowledgment. The app must
+    // dispatch the compiled goal and cancel this request if dispatch fails.
+    [[nodiscard]] PetExpressionPolicyResult beginServerExpression(const PetExpressionRequest& request, uint32_t now_ms,
+                                                                    bool audio_session_active = false);
+    [[nodiscard]] PetExpressionPolicyResult beginProcessingCue(uint32_t now_ms);
+    [[nodiscard]] bool processingCueActive() const { return server_expression_active_ && processing_cue_active_; }
+    [[nodiscard]] PetExpressionPolicyResult requestRest(uint32_t now_ms, uint8_t current_brightness,
+                                                         bool audio_session_active, PetFaceBehaviourOutput& output);
+    void cancelServerExpression();
+    [[nodiscard]] bool serverExpressionActive() const { return server_expression_active_; }
 
     /** Restores a temporary sleepy brightness override before app teardown. */
     [[nodiscard]] PetFaceBehaviourOutput shutdown();
@@ -74,7 +94,10 @@ public:
     [[nodiscard]] PetFaceBehaviourState state() const { return state_; }
 
 private:
+    [[nodiscard]] PetFaceBehaviourOutput handleLocal(PetFaceInput input, uint32_t now_ms, uint8_t current_brightness);
+    [[nodiscard]] PetFaceBehaviourOutput advanceLocal(uint32_t now_ms, uint8_t current_brightness);
     [[nodiscard]] PetFaceBehaviourOutput beginWake(uint32_t now_ms, PetFaceInput input);
+    [[nodiscard]] PetFaceBehaviourOutput beginSleep(uint32_t now_ms, uint8_t current_brightness);
     [[nodiscard]] PetFaceBehaviourOutput idleServoMotion(uint32_t now_ms);
     [[nodiscard]] uint32_t nextIdleGlanceDelayMs();
     [[nodiscard]] int16_t nextGlanceYaw();
@@ -97,6 +120,11 @@ private:
     bool servo_sleep_release_pending_ = false;
     bool servo_return_pending_        = false;
     bool idle_glance_return_pending_  = false;
+    bool server_expression_active_    = false;
+    bool processing_cue_active_       = false;
+    bool audio_session_was_active_    = false;
+    PetExpression server_expression_ = PetExpression::Idle;
+    uint32_t server_expression_until_ms_ = 0;
 };
 
 }  // namespace pet::behaviour

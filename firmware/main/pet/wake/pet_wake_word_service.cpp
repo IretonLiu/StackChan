@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "pet_wake_word_service.h"
+#include "pet_wake_capture_policy.h"
 
 #include <hal/pet/pet_hardware.h>
 
@@ -17,6 +18,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 namespace pet::wake {
 namespace {
@@ -24,11 +26,8 @@ namespace {
 constexpr char kTag[]                  = "PetWakeNet";
 constexpr uint32_t kWakeSampleRateHz   = 16000;
 constexpr size_t kCapturePeriodMs      = 10;
-// Gate the expensive resampler/AFE path on the microphone channel's mean
-// absolute amplitude. The raw I2S read still runs every 10 ms, but quiet
-// rooms do not consume CPU in WakeNet. Keep the pipeline open long enough to
-// receive a complete spoken phrase after its initial consonant.
-constexpr uint16_t kSpeechActivationMeanAbs = 900;
+// Gate the expensive resampler/AFE path using an adaptive noise-floor
+// threshold. Keep 200 ms of raw input so activation does not lose an onset.
 constexpr TickType_t kSpeechPipelineHoldTicks = pdMS_TO_TICKS(1500);
 constexpr size_t kMaxInputChannels     = 2;
 constexpr size_t kMaxSourceFrames      = 480;
@@ -49,6 +48,7 @@ struct WakeRuntime {
     std::atomic_bool active{false};
     std::atomic_bool input_active{false};
     std::atomic_bool pipeline_active{false};
+    std::atomic_bool fetch_active{false};
     std::atomic_bool detected{false};
     std::atomic<PetWakeWordStatus> status{PetWakeWordStatus::Stopped};
 
@@ -67,6 +67,7 @@ struct WakeRuntime {
     std::array<int16_t, kMaxSourceFrames * kMaxInputChannels> source{};
     std::array<int16_t, kMaxResampledFrames * kMaxInputChannels> resampled{};
     std::array<int16_t, kMaxAfeInputSamples> afe_input{};
+    WakePreroll preroll{};
 
     TaskHandle_t capture_task = nullptr;
     TaskHandle_t detect_task = nullptr;
@@ -88,6 +89,42 @@ uint16_t microphoneMeanAbsolute(const int16_t* interleaved, size_t frames, uint8
         total += static_cast<uint32_t>(sample < 0 ? -sample : sample);
     }
     return static_cast<uint16_t>(total / frames);
+}
+
+void stopCaptureOnFault(const char* reason)
+{
+    ESP_LOGE(kTag, "%s", reason);
+    s_runtime.pipeline_active.store(false, std::memory_order_release);
+    if (s_runtime.active.exchange(false, std::memory_order_acq_rel))
+        s_runtime.status.store(PetWakeWordStatus::Fault, std::memory_order_release);
+}
+
+bool feedWakeBlock(const int16_t* input, size_t source_frames, size_t& buffered_samples)
+{
+    const int16_t* processed = input;
+    size_t processed_frames = source_frames;
+    if (s_runtime.resampler != nullptr) {
+        uint32_t output_frames = s_runtime.resampled_capacity;
+        if (esp_ae_rate_cvt_process(s_runtime.resampler,
+                                    reinterpret_cast<esp_ae_sample_t>(const_cast<int16_t*>(input)), source_frames,
+                                    reinterpret_cast<esp_ae_sample_t>(s_runtime.resampled.data()),
+                                    &output_frames) != ESP_AE_ERR_OK || output_frames > s_runtime.resampled_capacity)
+            return false;
+        processed = s_runtime.resampled.data();
+        processed_frames = output_frames;
+    }
+    const size_t processed_samples = processed_frames * s_runtime.source_channels;
+    if (processed_samples > s_runtime.afe_input.size() - buffered_samples) return false;
+    std::memcpy(s_runtime.afe_input.data() + buffered_samples, processed, processed_samples * sizeof(int16_t));
+    buffered_samples += processed_samples;
+    while (buffered_samples >= s_runtime.afe_feed_samples && s_runtime.active.load(std::memory_order_acquire)) {
+        if (s_runtime.afe->feed(s_runtime.afe_data, s_runtime.afe_input.data()) < 0) return false;
+        const size_t remaining = buffered_samples - s_runtime.afe_feed_samples;
+        std::memmove(s_runtime.afe_input.data(), s_runtime.afe_input.data() + s_runtime.afe_feed_samples,
+                     remaining * sizeof(int16_t));
+        buffered_samples = remaining;
+    }
+    return true;
 }
 
 bool initializeRuntime()
@@ -174,6 +211,17 @@ bool initializeRuntime()
         }
     }
 
+    const size_t preroll_samples = (s_runtime.source_sample_rate / 1000u) * kCapturePeriodMs *
+                                   s_runtime.source_channels;
+    auto* preroll_storage = static_cast<int16_t*>(heap_caps_malloc(
+        WakePreroll::kBlocks * preroll_samples * sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (preroll_storage == nullptr || !s_runtime.preroll.initialize(preroll_storage, preroll_samples)) {
+        heap_caps_free(preroll_storage);
+        ESP_LOGE(kTag, "cannot allocate WakeNet pre-roll");
+        s_runtime.status.store(PetWakeWordStatus::Fault, std::memory_order_release);
+        return false;
+    }
+
     // The face scanline cache needs fast internal RAM. Wake task stacks can
     // reside in PSRAM, leaving internal heap available to Wi-Fi/TLS and AFE.
     s_runtime.capture_task_stack = static_cast<StackType_t*>(heap_caps_malloc(
@@ -181,6 +229,8 @@ bool initializeRuntime()
     s_runtime.detect_task_stack = static_cast<StackType_t*>(heap_caps_malloc(
         kDetectTaskStackWords * sizeof(StackType_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     if (s_runtime.capture_task_stack == nullptr || s_runtime.detect_task_stack == nullptr) {
+        heap_caps_free(preroll_storage);
+        s_runtime.preroll = WakePreroll{};
         heap_caps_free(s_runtime.capture_task_stack);
         heap_caps_free(s_runtime.detect_task_stack);
         s_runtime.capture_task_stack = nullptr;
@@ -194,6 +244,8 @@ bool initializeRuntime()
         [](void*) {
             size_t buffered_samples = 0;
             TickType_t last_speech_tick = 0;
+            WakeReadFaultTracker read_faults;
+            WakeCaptureGate gate;
             bool input_enabled = false;
 
             for (;;) {
@@ -209,6 +261,9 @@ bool initializeRuntime()
                         s_runtime.input_active.store(false, std::memory_order_release);
                     }
                     buffered_samples = 0;
+                    read_faults.reset();
+                    gate.reset();
+                    s_runtime.preroll.clear();
                     s_runtime.pipeline_active.store(false, std::memory_order_release);
                     vTaskDelay(pdMS_TO_TICKS(kCapturePeriodMs));
                     continue;
@@ -229,64 +284,64 @@ bool initializeRuntime()
 
                 const size_t source_frames = s_runtime.source_sample_rate / 1000u * kCapturePeriodMs;
                 const size_t source_samples = source_frames * s_runtime.source_channels;
-                if (source_frames == 0 || source_frames > kMaxSourceFrames ||
-                    !PetHardware::readAudioSamples(s_runtime.source.data(), source_samples)) {
-                    ESP_LOGW(kTag, "microphone read failed");
+                if (source_frames == 0 || source_frames > kMaxSourceFrames) {
+                    stopCaptureOnFault("invalid wake capture buffer size");
+                    continue;
+                }
+                if (!PetHardware::readAudioSamples(s_runtime.source.data(), source_samples)) {
+                    if (read_faults.failure()) {
+                        stopCaptureOnFault("microphone capture failed repeatedly; WakeNet stopped");
+                    } else if (read_faults.firstFailure()) {
+                        ESP_LOGW(kTag, "microphone read failed");
+                    }
                     vTaskDelay(pdMS_TO_TICKS(kCapturePeriodMs));
                     continue;
                 }
+                read_faults.reset();
 
                 const TickType_t now = xTaskGetTickCount();
-                const bool loud = microphoneMeanAbsolute(s_runtime.source.data(), source_frames,
-                                                         s_runtime.source_channels) >= kSpeechActivationMeanAbs;
+                const bool loud = gate.update(microphoneMeanAbsolute(s_runtime.source.data(), source_frames,
+                                                                     s_runtime.source_channels));
                 if (loud) last_speech_tick = now;
 
                 if (!s_runtime.pipeline_active.load(std::memory_order_acquire)) {
-                    if (!loud) continue;
-                    // The detector has been idle for at least the pipeline hold,
-                    // so no fetch call is still using the prior AFE buffer.
-                    s_runtime.afe->reset_buffer(s_runtime.afe_data);
-                    buffered_samples = 0;
-                    s_runtime.pipeline_active.store(true, std::memory_order_release);
-                } else if (!loud && static_cast<TickType_t>(now - last_speech_tick) >= kSpeechPipelineHoldTicks) {
-                    s_runtime.pipeline_active.store(false, std::memory_order_release);
-                    buffered_samples = 0;
-                    continue;
-                }
-
-                const int16_t* processed = s_runtime.source.data();
-                size_t processed_frames = source_frames;
-                if (s_runtime.resampler != nullptr) {
-                    uint32_t output_frames = s_runtime.resampled_capacity;
-                    if (esp_ae_rate_cvt_process(s_runtime.resampler,
-                                                reinterpret_cast<esp_ae_sample_t>(s_runtime.source.data()), source_frames,
-                                                reinterpret_cast<esp_ae_sample_t>(s_runtime.resampled.data()),
-                                                &output_frames) != ESP_AE_ERR_OK) {
-                        ESP_LOGW(kTag, "microphone resampling failed");
+                    if (!s_runtime.preroll.push(s_runtime.source.data(), source_samples)) {
+                        stopCaptureOnFault("invalid WakeNet pre-roll block");
                         continue;
                     }
-                    processed = s_runtime.resampled.data();
-                    processed_frames = output_frames;
-                }
-
-                const size_t processed_samples = processed_frames * s_runtime.source_channels;
-                if (processed_samples > s_runtime.afe_input.size() - buffered_samples) {
-                    ESP_LOGW(kTag, "WakeNet input buffer overflow; dropping audio");
+                    if (!loud) continue;
+                    // Wait for a previous fetch to leave the AFE before reset.
+                    const TickType_t wait_started = xTaskGetTickCount();
+                    while (s_runtime.fetch_active.load(std::memory_order_acquire) &&
+                           s_runtime.active.load(std::memory_order_acquire) &&
+                           static_cast<TickType_t>(xTaskGetTickCount() - wait_started) < pdMS_TO_TICKS(250))
+                        vTaskDelay(1);
+                    if (!s_runtime.active.load(std::memory_order_acquire)) continue;
+                    if (s_runtime.fetch_active.load(std::memory_order_acquire) ||
+                        s_runtime.afe->reset_buffer(s_runtime.afe_data) < 0 ||
+                        (s_runtime.resampler != nullptr && esp_ae_rate_cvt_reset(s_runtime.resampler) != ESP_AE_ERR_OK)) {
+                        stopCaptureOnFault("cannot reset WakeNet pipeline");
+                        continue;
+                    }
                     buffered_samples = 0;
+                    s_runtime.pipeline_active.store(true, std::memory_order_release);
+                    const bool replayed = s_runtime.preroll.replay([&](const int16_t* samples, size_t count) {
+                        return count == source_samples && feedWakeBlock(samples, source_frames, buffered_samples);
+                    });
+                    s_runtime.preroll.clear();
+                    if (!replayed) stopCaptureOnFault("WakeNet pre-roll processing failed");
                     continue;
                 }
-                for (size_t i = 0; i < processed_samples; ++i) s_runtime.afe_input[buffered_samples + i] = processed[i];
-                buffered_samples += processed_samples;
-
-                while (buffered_samples >= s_runtime.afe_feed_samples &&
-                       s_runtime.active.load(std::memory_order_acquire)) {
-                    s_runtime.afe->feed(s_runtime.afe_data, s_runtime.afe_input.data());
-                    const size_t remaining = buffered_samples - s_runtime.afe_feed_samples;
-                    for (size_t i = 0; i < remaining; ++i) {
-                        s_runtime.afe_input[i] = s_runtime.afe_input[i + s_runtime.afe_feed_samples];
-                    }
-                    buffered_samples = remaining;
+                if (!loud && static_cast<TickType_t>(now - last_speech_tick) >= kSpeechPipelineHoldTicks) {
+                    s_runtime.pipeline_active.store(false, std::memory_order_release);
+                    buffered_samples = 0;
+                    s_runtime.preroll.clear();
+                    if (!s_runtime.preroll.push(s_runtime.source.data(), source_samples))
+                        stopCaptureOnFault("invalid WakeNet pre-roll block");
+                    continue;
                 }
+                if (!feedWakeBlock(s_runtime.source.data(), source_frames, buffered_samples))
+                    stopCaptureOnFault("WakeNet audio processing failed");
             }
         },
         "pet_wake_capture", kCaptureTaskStackWords, nullptr, tskIDLE_PRIORITY + 3, s_runtime.capture_task_stack,
@@ -300,11 +355,21 @@ bool initializeRuntime()
                     vTaskDelay(pdMS_TO_TICKS(kCapturePeriodMs));
                     continue;
                 }
+                s_runtime.fetch_active.store(true, std::memory_order_release);
+                if (!s_runtime.active.load(std::memory_order_acquire) ||
+                    !s_runtime.pipeline_active.load(std::memory_order_acquire)) {
+                    s_runtime.fetch_active.store(false, std::memory_order_release);
+                    continue;
+                }
                 afe_fetch_result_t* result = s_runtime.afe->fetch_with_delay(s_runtime.afe_data, kFetchTimeout);
-                if (result == nullptr || result->ret_value == ESP_FAIL) continue;
-                if (result->wakeup_state != WAKENET_DETECTED) continue;
-
-                s_runtime.active.store(false, std::memory_order_release);
+                const bool detected = result != nullptr && result->ret_value != ESP_FAIL &&
+                                      result->wakeup_state == WAKENET_DETECTED &&
+                                      s_runtime.pipeline_active.load(std::memory_order_acquire);
+                s_runtime.fetch_active.store(false, std::memory_order_release);
+                if (!detected) continue;
+                // Capture may have stopped or faulted while fetch was blocked.
+                bool expected_active = true;
+                if (!s_runtime.active.compare_exchange_strong(expected_active, false, std::memory_order_acq_rel)) continue;
                 s_runtime.pipeline_active.store(false, std::memory_order_release);
                 s_runtime.detected.store(true, std::memory_order_release);
                 s_runtime.status.store(PetWakeWordStatus::Cooldown, std::memory_order_release);
@@ -332,8 +397,8 @@ bool PetWakeWordService::start()
 {
     if (!initializeRuntime()) return false;
     s_runtime.detected.store(false, std::memory_order_release);
+    // The capture task resets the AFE after any previous fetch has completed.
     s_runtime.pipeline_active.store(false, std::memory_order_release);
-    s_runtime.afe->reset_buffer(s_runtime.afe_data);
     s_runtime.active.store(true, std::memory_order_release);
     s_runtime.status.store(PetWakeWordStatus::Listening, std::memory_order_release);
     return true;

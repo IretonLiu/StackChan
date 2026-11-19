@@ -77,6 +77,7 @@ bool activateGoal(const FaceAnimationGoalDefinition& goal, const FacePresetDefin
         }
     }
     runtime.active_goal                 = &goal;
+    runtime.hold_active_goal            = false;
     runtime.elapsed_ms                  = 0;
     runtime.transition_guard_elapsed_ms = 0;
     runtime.transition_guard_active     = true;
@@ -260,6 +261,16 @@ bool dispatchFaceAnimation(const FacePresetDefinition& preset, FaceAnimationEven
     return selected != nullptr && activateGoal(*selected, preset, current, runtime);
 }
 
+bool dispatchFaceAnimationGoal(const FacePresetDefinition& preset, const char* goal_id,
+                               const FacePresetEvaluation& current, FaceAnimationRuntime& runtime, bool hold)
+{
+    if (!runtime.initialized) return false;
+    const FaceAnimationGoalDefinition* goal = findGoal(preset, goal_id);
+    if (goal == nullptr || !activateGoal(*goal, preset, current, runtime)) return false;
+    runtime.hold_active_goal = hold;
+    return true;
+}
+
 bool advanceFaceAnimation(const FacePresetDefinition& preset, float delta_seconds, FacePresetEvaluation& evaluation,
                           FaceAnimationRuntime& runtime, bool* changed)
 {
@@ -269,7 +280,7 @@ bool advanceFaceAnimation(const FacePresetDefinition& preset, float delta_second
         return false;
     const uint32_t delta_ms = static_cast<uint32_t>(delta_seconds * 1000.0f + 0.5f);
     runtime.elapsed_ms += delta_ms;
-    if (runtime.active_goal != runtime.default_goal && runtime.active_goal->duration_ms > 0 &&
+    if (!runtime.hold_active_goal && runtime.active_goal != runtime.default_goal && runtime.active_goal->duration_ms > 0 &&
         runtime.elapsed_ms >= runtime.active_goal->duration_ms &&
         !activateGoal(*runtime.default_goal, preset,
                       runtime.last_evaluation_valid ? runtime.last_evaluation : evaluation, runtime))

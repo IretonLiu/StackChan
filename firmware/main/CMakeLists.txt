@@ -466,6 +466,13 @@ idf_component_register(SRCS ${SOURCES}
 # Compile face-scene source on the host. Firmware consumes the resulting typed
 # registry only; it never links a JSON parser or reads editable preset files.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_custom_target(pet_intent_contract_check ALL
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_pet_intent_contract.py" --check --cpp-only
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../pet_protocol/intent.json"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_pet_intent_contract.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/pet/protocol/pet_intent_contract.generated.h"
+    VERBATIM)
+add_dependencies(${COMPONENT_LIB} pet_intent_contract_check)
 set(PET_FACE_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/../pet_faces/manifest.cmake")
 set(PET_FACE_CONTRACT "${CMAKE_CURRENT_SOURCE_DIR}/../pet_faces/pose_contract.json")
 include("${PET_FACE_MANIFEST}")
@@ -478,7 +485,10 @@ add_custom_command(
     OUTPUT "${PET_FACE_GENERATED_HEADER}"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/compile_face_presets.py"
             ${PET_FACE_SOURCES} --contract "${PET_FACE_CONTRACT}" --output "${PET_FACE_GENERATED_HEADER}"
-    DEPENDS ${PET_FACE_SOURCES} "${PET_FACE_MANIFEST}" "${PET_FACE_CONTRACT}" "${CMAKE_CURRENT_SOURCE_DIR}/../tools/compile_face_presets.py"
+    DEPENDS ${PET_FACE_SOURCES} "${PET_FACE_MANIFEST}" "${PET_FACE_CONTRACT}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/compile_face_presets.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/face_schema.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../pet_faces/face_schema.json"
     COMMENT "Compiling Pet Base face presets"
     VERBATIM
 )

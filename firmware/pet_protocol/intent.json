@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "message": {"type": "pet.intent", "required": ["type", "version", "id", "ttl_ms"], "optional": ["expression", "light", "sound", "action"]},
+  "result": {"type": "pet.intent_result", "required": ["type", "version", "id", "status"]},
+  "timed_cue_fields": ["name", "duration_ms"],
+  "sound_cue_fields": ["name"],
+  "expressions": ["idle", "alert", "startled", "happy", "sleepy", "waking", "sad", "angry"],
+  "actions": ["rest"],
+  "sounds": ["chirp", "purr", "alert"],
+  "lights": ["happy", "alert", "sleepy"],
+  "expression_duration_ms": {"min": 500, "max": 5000},
+  "light_duration_ms": {"min": 500, "max": 5000},
+  "ttl_ms": {"min": 1, "max": 5000},
+  "id_max_length": 32,
+  "statuses": ["started", "busy", "invalid", "unsupported", "expired", "duplicate"],
+  "mood_to_expression": {
+    "idle": "idle", "happy": "happy", "curious": "alert", "startled": "startled",
+    "sleepy": "sleepy", "sad": "sad", "excited": "happy", "angry": "angry",
+    "listening": "alert", "thinking": "alert"
+  }
+}

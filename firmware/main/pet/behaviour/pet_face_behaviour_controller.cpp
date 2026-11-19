@@ -56,6 +56,11 @@ PetFaceBehaviourOutput PetFaceBehaviourController::initialize(uint32_t now_ms)
     servo_sleep_release_pending_ = false;
     servo_return_pending_        = false;
     idle_glance_return_pending_  = false;
+    server_expression_active_    = false;
+    processing_cue_active_       = false;
+    audio_session_was_active_    = false;
+    server_expression_           = PetExpression::Idle;
+    server_expression_until_ms_  = 0;
     random_state_                = now_ms == 0 ? 0x4b495749u : now_ms ^ 0x4b495749u;
     next_idle_glance_ms_         = now_ms + nextIdleGlanceDelayMs();
 
@@ -68,6 +73,18 @@ PetFaceBehaviourOutput PetFaceBehaviourController::initialize(uint32_t now_ms)
 
 PetFaceBehaviourOutput PetFaceBehaviourController::handle(PetFaceInput input, uint32_t now_ms,
                                                            uint8_t current_brightness)
+{
+    const bool interrupted = server_expression_active_;
+    cancelServerExpression();
+    PetFaceBehaviourOutput output = handleLocal(input, now_ms, current_brightness);
+    // A press/release may not select a local animation, but it must still
+    // interrupt and clear a transient remote expression.
+    if (interrupted && output.animation == PetFaceAnimationCommand::None) output.reset_expression = true;
+    return output;
+}
+
+PetFaceBehaviourOutput PetFaceBehaviourController::handleLocal(PetFaceInput input, uint32_t now_ms,
+                                                                uint8_t current_brightness)
 {
     // Every direct control interaction postpones drowsiness, even where it
     // does not select an expression itself.
@@ -138,7 +155,77 @@ PetFaceBehaviourOutput PetFaceBehaviourController::idleServoMotion(uint32_t now_
     return {};
 }
 
-PetFaceBehaviourOutput PetFaceBehaviourController::advance(uint32_t now_ms, uint8_t current_brightness)
+PetExpressionPolicyResult PetFaceBehaviourController::beginServerExpression(const PetExpressionRequest& request,
+                                                                            uint32_t now_ms, bool audio_session_active)
+{
+    if (!validExpressionRequest(request)) return PetExpressionPolicyResult::Invalid;
+    if (state_ != PetFaceBehaviourState::Awake || (server_expression_active_ && !processing_cue_active_) ||
+        (audio_session_active && request.expression == PetExpression::Sleepy)) return PetExpressionPolicyResult::Busy;
+    // A real semantic request replaces the lightweight processing cue.
+    processing_cue_active_ = false;
+    server_expression_active_ = true;
+    server_expression_ = request.expression;
+    server_expression_until_ms_ = now_ms + request.duration_ms;
+    return PetExpressionPolicyResult::Allowed;
+}
+
+PetExpressionPolicyResult PetFaceBehaviourController::beginProcessingCue(uint32_t now_ms)
+{
+    if (state_ != PetFaceBehaviourState::Awake || server_expression_active_) return PetExpressionPolicyResult::Busy;
+    server_expression_active_ = true;
+    processing_cue_active_ = true;
+    server_expression_ = PetExpression::Alert;
+    server_expression_until_ms_ = now_ms + kMinExpressionDurationMs;
+    return PetExpressionPolicyResult::Allowed;
+}
+
+PetExpressionPolicyResult PetFaceBehaviourController::requestRest(uint32_t now_ms, uint8_t current_brightness,
+                                                                   bool audio_session_active,
+                                                                   PetFaceBehaviourOutput& output)
+{
+    output = {};
+    if (audio_session_active) return PetExpressionPolicyResult::Busy;
+    if (state_ == PetFaceBehaviourState::Sleepy) return PetExpressionPolicyResult::Allowed;
+    // A direct touch or wake transition remains higher priority than remote rest.
+    if (state_ != PetFaceBehaviourState::Awake) return PetExpressionPolicyResult::Busy;
+    cancelServerExpression();
+    output = beginSleep(now_ms, current_brightness);
+    return PetExpressionPolicyResult::Allowed;
+}
+
+void PetFaceBehaviourController::cancelServerExpression()
+{
+    server_expression_active_ = false;
+    processing_cue_active_ = false;
+    server_expression_until_ms_ = 0;
+}
+
+PetFaceBehaviourOutput PetFaceBehaviourController::advance(uint32_t now_ms, uint8_t current_brightness,
+                                                            bool audio_session_active)
+{
+    // Count session time as activity and restart the full idle interval on
+    // release. Presence without microphone ownership is not a session.
+    if (audio_session_active || audio_session_was_active_) last_interaction_ms_ = now_ms;
+    audio_session_was_active_ = audio_session_active;
+    // A session should normally start through WakeWord, which already wakes
+    // the pet. Recover safely if capture nevertheless begins while sleepy.
+    PetFaceBehaviourOutput output = audio_session_active && state_ == PetFaceBehaviourState::Sleepy
+                                        ? beginWake(now_ms, PetFaceInput::WakeWord)
+                                        : advanceLocal(now_ms, current_brightness);
+    if (server_expression_active_) {
+        if (output.animation != PetFaceAnimationCommand::None) {
+            // Local sleep and other behavior transitions have priority.
+            cancelServerExpression();
+        } else if ((audio_session_active && server_expression_ == PetExpression::Sleepy) ||
+                   elapsed(now_ms, server_expression_until_ms_)) {
+            cancelServerExpression();
+            output.reset_expression = true;
+        }
+    }
+    return output;
+}
+
+PetFaceBehaviourOutput PetFaceBehaviourController::advanceLocal(uint32_t now_ms, uint8_t current_brightness)
 {
     if (state_ == PetFaceBehaviourState::Waking && elapsed(now_ms, wake_until_ms_)) {
         state_ = PetFaceBehaviourState::Awake;
@@ -183,20 +270,24 @@ PetFaceBehaviourOutput PetFaceBehaviourController::advance(uint32_t now_ms, uint
         return output;
     }
 
-    if (state_ == PetFaceBehaviourState::Awake && elapsed(now_ms, last_interaction_ms_ + kSleepAfterMs)) {
-        state_            = PetFaceBehaviourState::Sleepy;
-        saved_brightness_ = current_brightness;
-        PetFaceBehaviourOutput output = animation(PetFaceAnimationCommand::SleepTimeout);
-        output.brightness_changed     = true;
-        output.brightness             = static_cast<uint8_t>(saved_brightness_ / 2u);
-        brightness_overridden_        = true;
-        commandServo(output, kHomeYaw, kSleepPitch, kSleepSpeed);
-        servo_sleep_release_pending_ = true;
-        servo_release_at_ms_         = now_ms + kServoSleepReleaseMs;
-        return output;
-    }
+    if (state_ == PetFaceBehaviourState::Awake && elapsed(now_ms, last_interaction_ms_ + kSleepAfterMs))
+        return beginSleep(now_ms, current_brightness);
 
     return state_ == PetFaceBehaviourState::Awake ? idleServoMotion(now_ms) : PetFaceBehaviourOutput{};
+}
+
+PetFaceBehaviourOutput PetFaceBehaviourController::beginSleep(uint32_t now_ms, uint8_t current_brightness)
+{
+    state_ = PetFaceBehaviourState::Sleepy;
+    saved_brightness_ = current_brightness;
+    PetFaceBehaviourOutput output = animation(PetFaceAnimationCommand::SleepTimeout);
+    output.brightness_changed = true;
+    output.brightness = static_cast<uint8_t>(saved_brightness_ / 2u);
+    brightness_overridden_ = true;
+    commandServo(output, kHomeYaw, kSleepPitch, kSleepSpeed);
+    servo_sleep_release_pending_ = true;
+    servo_release_at_ms_ = now_ms + kServoSleepReleaseMs;
+    return output;
 }
 
 PetFaceBehaviourOutput PetFaceBehaviourController::beginWake(uint32_t now_ms, PetFaceInput input)
@@ -223,6 +314,7 @@ PetFaceBehaviourOutput PetFaceBehaviourController::beginWake(uint32_t now_ms, Pe
 
 PetFaceBehaviourOutput PetFaceBehaviourController::shutdown()
 {
+    cancelServerExpression();
     PetFaceBehaviourOutput output;
     if (brightness_overridden_) {
         output.brightness_changed = true;

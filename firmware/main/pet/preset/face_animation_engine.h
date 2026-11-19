@@ -85,6 +85,8 @@ struct FaceAnimationRuntime {
     // can hand off from Alert/Sleepy/etc., not briefly from neutral base.
     FacePresetEvaluation last_evaluation{};
     bool last_evaluation_valid = false;
+    // Local behavior can hold a transient goal beyond its authored auto-expiry.
+    bool hold_active_goal = false;
     const FaceAnimationGoalDefinition* active_goal  = nullptr;
     const FaceAnimationGoalDefinition* default_goal = nullptr;
     uint32_t elapsed_ms                             = 0;
@@ -95,6 +97,11 @@ struct FaceAnimationRuntime {
                                            FaceAnimationRuntime& runtime);
 [[nodiscard]] bool dispatchFaceAnimation(const FacePresetDefinition& preset, FaceAnimationEvent event,
                                          const FacePresetEvaluation& current, FaceAnimationRuntime& runtime);
+// Internal semantic callers may select an existing compiled goal by ID. Network
+// input must first pass through the fixed PetExpression whitelist.
+[[nodiscard]] bool dispatchFaceAnimationGoal(const FacePresetDefinition& preset, const char* goal_id,
+                                             const FacePresetEvaluation& current, FaceAnimationRuntime& runtime,
+                                             bool hold = false);
 [[nodiscard]] bool advanceFaceAnimation(const FacePresetDefinition& preset, float delta_seconds,
                                         FacePresetEvaluation& evaluation, FaceAnimationRuntime& runtime,
                                         bool* changed = nullptr);

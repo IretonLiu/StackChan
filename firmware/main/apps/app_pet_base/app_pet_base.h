@@ -6,6 +6,7 @@
 #include <mooncake.h>
 #include <lvgl.h>
 #include <pet/behaviour/pet_face_behaviour_controller.h>
+#include <pet/behaviour/pet_command_bridge.h>
 #include <pet/behaviour/pet_light_behaviour_controller.h>
 #include <pet/face/face_drawing_mailbox.h>
 #include <pet/face/lvgl_face_presenter.h>
@@ -38,11 +39,20 @@ public:
     void onRunning() override;
     void onClose() override;
 
+    // Thread-safe, non-blocking submission. Queued means only that the app
+    // will evaluate the request; it does not mean the expression started.
+    [[nodiscard]] pet::behaviour::PetExpressionSubmitResult submitExpression(
+        const pet::behaviour::PetExpressionRequest& request);
+
 private:
     static void onScreenTap(lv_event_t* event);
     void applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutput& output, uint32_t now_ms);
     void updateLights(uint32_t now_ms);
     void dispatchPendingAudio(uint32_t now_ms);
+    [[nodiscard]] bool speechSessionActive() const;
+    [[nodiscard]] pet::behaviour::PetCommandStatus startExpression(
+        const pet::behaviour::PetExpressionRequest& request, uint32_t now_ms);
+    void processServerExpression(uint32_t now_ms);
 
     std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
     pet::face::FaceDrawingMailbox _drawing_mailbox{};
@@ -51,6 +61,11 @@ private:
     pet::preset::FacePresetEvaluation _preset_evaluation{};
     pet::preset::FaceAnimationRuntime _animation_runtime{};
     pet::behaviour::PetFaceBehaviourController _behaviour{};
+    pet::behaviour::PetExpressionMailbox _expression_mailbox{};
+    std::atomic_bool _accept_expressions{false};
+    pet::behaviour::PetCommand _pending_command_result{};
+    pet::behaviour::PetCommandStatus _pending_command_status = pet::behaviour::PetCommandStatus::Invalid;
+    bool _has_pending_command_result = false;
     pet::behaviour::PetLightBehaviourController _lights{};
     pet::wake::PetWakeWordService _wake_word{};
     std::atomic_bool _screen_tapped{false};
@@ -75,7 +90,7 @@ private:
     };
     FaceDiagnostics _face_diagnostics{};
     bool _poc_wifi_attempted = false;
-    bool _poc_server_smoke_attempted = false;
+    uint32_t _poc_server_retry_ms = 0;
     bool _poc_server_pending = false;
     uint32_t _last_stackchan_update_ms = 0;
     // Mirrors the behaviour controller's servo-power decision so light policy
@@ -86,5 +101,6 @@ private:
     uint32_t _wake_word_resume_ms      = 0;
     const pet::audio::SoundProgram* _pending_sound = nullptr;
     bool _wake_ack_pending             = false;
+    bool _wake_fault_reported          = false;
     bool _pose_dirty                   = false;
 };

@@ -2003,6 +2003,152 @@
       ]
     },
     {
+      "id": "angry",
+      "targets": [
+        {"node":"face-root","channel":"transform.translation_x","value":160},
+        {"node":"face-root","channel":"transform.translation_y","value":120},
+        {"node":"left-ear","channel":"transform.translation_x","value":129.8481},
+        {"node":"left-ear","channel":"transform.translation_y","value":141.9701},
+        {"node":"left-ear","channel":"transform.rotation_degrees","value":-8},
+        {"node":"right-ear","channel":"transform.translation_x","value":188.0089},
+        {"node":"right-ear","channel":"transform.translation_y","value":145.2817},
+        {"node":"right-ear","channel":"transform.rotation_degrees","value":37.5},
+        {"node":"left-eye","channel":"transform.translation_x","value":117.3},
+        {"node":"left-eye","channel":"transform.translation_y","value":149.6},
+        {"node":"left-eye","channel":"transform.scale_x","value":1.22},
+        {"node":"left-eye","channel":"transform.scale_y","value":1.18},
+        {"node":"left-eye","channel":"transform.rotation_degrees","value":0},
+        {"node":"right-eye","channel":"transform.translation_x","value":202.7},
+        {"node":"right-eye","channel":"transform.translation_y","value":149.6},
+        {"node":"right-eye","channel":"transform.scale_x","value":1.22},
+        {"node":"right-eye","channel":"transform.scale_y","value":1.18},
+        {"node":"right-eye","channel":"transform.rotation_degrees","value":0},
+        {"node":"left-upper-whisker","channel":"transform.rotation_degrees","value":0},
+        {"node":"left-lower-whisker","channel":"transform.rotation_degrees","value":0},
+        {"node":"right-upper-whisker","channel":"transform.rotation_degrees","value":0},
+        {"node":"right-lower-whisker","channel":"transform.rotation_degrees","value":0},
+        {"node":"left-blush","channel":"style.opacity","value":0},
+        {"node":"right-blush","channel":"style.opacity","value":0},
+        {"node":"left-pupil","channel":"transform.translation_x","value":127.8},
+        {"node":"right-pupil","channel":"transform.translation_x","value":192.2},
+        {"node":"left-eye","channel":"rounded_polygon.corner_y","element":0,"value":90},
+        {"node":"left-eye","channel":"rounded_polygon.corner_roundness","element":0,"value":0.35},
+        {"node":"left-eye","channel":"rounded_polygon.corner_cap_tension","element":0,"value":0.42},
+        {"node":"left-eye","channel":"rounded_polygon.corner_y","element":2,"value":179.5},
+        {"node":"left-eye","channel":"rounded_polygon.corner_roundness","element":2,"value":0.35},
+        {"node":"left-eye","channel":"rounded_polygon.corner_cap_tension","element":2,"value":0.52},
+        {"node":"right-eye","channel":"rounded_polygon.corner_y","element":0,"value":90},
+        {"node":"right-eye","channel":"rounded_polygon.corner_roundness","element":0,"value":0.35},
+        {"node":"right-eye","channel":"rounded_polygon.corner_cap_tension","element":0,"value":0.42},
+        {"node":"right-eye","channel":"rounded_polygon.corner_y","element":2,"value":179.5},
+        {"node":"right-eye","channel":"rounded_polygon.corner_roundness","element":2,"value":0.35},
+        {"node":"right-eye","channel":"rounded_polygon.corner_cap_tension","element":2,"value":0.52},
+        {"node":"left-pupil","channel":"style.opacity","value":1},
+        {"node":"right-pupil","channel":"style.opacity","value":1},
+        {"node":"left-eye","channel":"rounded_polygon.corner_roundness","element":1,"value":0.35},
+        {"node":"left-eye","channel":"rounded_polygon.corner_roundness","element":3,"value":0.35},
+        {"node":"right-eye","channel":"rounded_polygon.corner_roundness","element":1,"value":0.35},
+        {"node":"right-eye","channel":"rounded_polygon.corner_roundness","element":3,"value":0.35},
+        {"node":"left-pupil","channel":"rounded_polygon.corner_y","element":0,"value":122},
+        {"node":"left-pupil","channel":"rounded_polygon.corner_y","element":2,"value":164},
+        {"node":"right-pupil","channel":"rounded_polygon.corner_y","element":0,"value":122},
+        {"node":"right-pupil","channel":"rounded_polygon.corner_y","element":2,"value":164},
+        {"node":"left-eyelid-mask","channel":"transform.translation_y","value":131},
+        {"node":"right-eyelid-mask","channel":"transform.translation_y","value":131},
+        {"node":"left-lower-eyelid-mask","channel":"transform.translation_y","value":182},
+        {"node":"right-lower-eyelid-mask","channel":"transform.translation_y","value":182},
+        {"node":"left-upper-whisker","channel":"transform.translation_y","value":159.39},
+        {"node":"left-lower-whisker","channel":"transform.translation_y","value":172.5},
+        {"node":"right-upper-whisker","channel":"transform.translation_y","value":156.05},
+        {"node":"right-lower-whisker","channel":"transform.translation_y","value":168.27},
+        {"node":"left-pupil","channel":"transform.scale_x","value":1.32},
+        {"node":"left-pupil","channel":"transform.scale_y","value":1},
+        {"node":"right-pupil","channel":"transform.scale_x","value":1.32},
+        {"node":"right-pupil","channel":"transform.scale_y","value":1},
+        {"node":"left-eyelid-mask","channel":"style.opacity","value":1},
+        {"node":"left-eyelid-mask","channel":"transform.rotation_degrees","value":20},
+        {"node":"right-eyelid-mask","channel":"style.opacity","value":1},
+        {"node":"right-eyelid-mask","channel":"transform.rotation_degrees","value":-20},
+        {"node":"left-lower-eyelid-mask","channel":"style.opacity","value":1},
+        {"node":"left-lower-eyelid-mask","channel":"transform.rotation_degrees","value":-17},
+        {"node":"right-lower-eyelid-mask","channel":"style.opacity","value":1},
+        {"node":"right-lower-eyelid-mask","channel":"transform.rotation_degrees","value":17}
+      ]
+    },
+    {
+      "id": "sad",
+      "targets": [
+        {"node":"face-root","channel":"transform.translation_x","value":160},
+        {"node":"face-root","channel":"transform.translation_y","value":120},
+        {"node":"left-ear","channel":"transform.translation_x","value":129.8481},
+        {"node":"left-ear","channel":"transform.translation_y","value":141.9701},
+        {"node":"left-ear","channel":"transform.rotation_degrees","value":-44},
+        {"node":"right-ear","channel":"transform.translation_x","value":190.1519},
+        {"node":"right-ear","channel":"transform.translation_y","value":141.9701},
+        {"node":"right-ear","channel":"transform.rotation_degrees","value":44},
+        {"node":"left-eye","channel":"transform.translation_x","value":117.3},
+        {"node":"left-eye","channel":"transform.translation_y","value":149.6},
+        {"node":"left-eye","channel":"transform.scale_x","value":1.22},
+        {"node":"left-eye","channel":"transform.scale_y","value":1.18},
+        {"node":"left-eye","channel":"transform.rotation_degrees","value":0},
+        {"node":"right-eye","channel":"transform.translation_x","value":202.7},
+        {"node":"right-eye","channel":"transform.translation_y","value":149.6},
+        {"node":"right-eye","channel":"transform.scale_x","value":1.22},
+        {"node":"right-eye","channel":"transform.scale_y","value":1.18},
+        {"node":"right-eye","channel":"transform.rotation_degrees","value":0},
+        {"node":"left-upper-whisker","channel":"transform.rotation_degrees","value":0},
+        {"node":"left-lower-whisker","channel":"transform.rotation_degrees","value":0},
+        {"node":"right-upper-whisker","channel":"transform.rotation_degrees","value":0},
+        {"node":"right-lower-whisker","channel":"transform.rotation_degrees","value":0},
+        {"node":"left-blush","channel":"style.opacity","value":0},
+        {"node":"right-blush","channel":"style.opacity","value":0},
+        {"node":"left-pupil","channel":"transform.translation_x","value":127.8},
+        {"node":"right-pupil","channel":"transform.translation_x","value":192.2},
+        {"node":"left-eye","channel":"rounded_polygon.corner_y","element":0,"value":90},
+        {"node":"left-eye","channel":"rounded_polygon.corner_roundness","element":0,"value":0.35},
+        {"node":"left-eye","channel":"rounded_polygon.corner_cap_tension","element":0,"value":0.42},
+        {"node":"left-eye","channel":"rounded_polygon.corner_y","element":2,"value":179.5},
+        {"node":"left-eye","channel":"rounded_polygon.corner_roundness","element":2,"value":0.35},
+        {"node":"left-eye","channel":"rounded_polygon.corner_cap_tension","element":2,"value":0.52},
+        {"node":"right-eye","channel":"rounded_polygon.corner_y","element":0,"value":90},
+        {"node":"right-eye","channel":"rounded_polygon.corner_roundness","element":0,"value":0.35},
+        {"node":"right-eye","channel":"rounded_polygon.corner_cap_tension","element":0,"value":0.42},
+        {"node":"right-eye","channel":"rounded_polygon.corner_y","element":2,"value":179.5},
+        {"node":"right-eye","channel":"rounded_polygon.corner_roundness","element":2,"value":0.35},
+        {"node":"right-eye","channel":"rounded_polygon.corner_cap_tension","element":2,"value":0.52},
+        {"node":"left-pupil","channel":"style.opacity","value":1},
+        {"node":"right-pupil","channel":"style.opacity","value":1},
+        {"node":"left-eye","channel":"rounded_polygon.corner_roundness","element":1,"value":0.35},
+        {"node":"left-eye","channel":"rounded_polygon.corner_roundness","element":3,"value":0.35},
+        {"node":"right-eye","channel":"rounded_polygon.corner_roundness","element":1,"value":0.35},
+        {"node":"right-eye","channel":"rounded_polygon.corner_roundness","element":3,"value":0.35},
+        {"node":"left-pupil","channel":"rounded_polygon.corner_y","element":0,"value":122},
+        {"node":"left-pupil","channel":"rounded_polygon.corner_y","element":2,"value":164},
+        {"node":"right-pupil","channel":"rounded_polygon.corner_y","element":0,"value":122},
+        {"node":"right-pupil","channel":"rounded_polygon.corner_y","element":2,"value":164},
+        {"node":"left-eyelid-mask","channel":"transform.translation_y","value":125},
+        {"node":"right-eyelid-mask","channel":"transform.translation_y","value":125},
+        {"node":"left-lower-eyelid-mask","channel":"transform.translation_y","value":182},
+        {"node":"right-lower-eyelid-mask","channel":"transform.translation_y","value":182},
+        {"node":"left-upper-whisker","channel":"transform.translation_y","value":159.39},
+        {"node":"left-lower-whisker","channel":"transform.translation_y","value":172.5},
+        {"node":"right-upper-whisker","channel":"transform.translation_y","value":156.05},
+        {"node":"right-lower-whisker","channel":"transform.translation_y","value":168.27},
+        {"node":"left-pupil","channel":"transform.scale_x","value":1.32},
+        {"node":"left-pupil","channel":"transform.scale_y","value":1},
+        {"node":"right-pupil","channel":"transform.scale_x","value":1.32},
+        {"node":"right-pupil","channel":"transform.scale_y","value":1},
+        {"node":"left-eyelid-mask","channel":"style.opacity","value":1},
+        {"node":"left-eyelid-mask","channel":"transform.rotation_degrees","value":-12},
+        {"node":"right-eyelid-mask","channel":"style.opacity","value":1},
+        {"node":"right-eyelid-mask","channel":"transform.rotation_degrees","value":12},
+        {"node":"left-lower-eyelid-mask","channel":"style.opacity","value":1},
+        {"node":"left-lower-eyelid-mask","channel":"transform.rotation_degrees","value":-17},
+        {"node":"right-lower-eyelid-mask","channel":"style.opacity","value":1},
+        {"node":"right-lower-eyelid-mask","channel":"transform.rotation_degrees","value":17}
+      ]
+    },
+    {
       "id": "waking",
       "targets": [
         {
@@ -4000,6 +4146,22 @@
         ]
       },
       {
+        "id": "angry",
+        "pose": "angry",
+        "events": [],
+        "priority": 10,
+        "duration_ms": 0,
+        "programs": []
+      },
+      {
+        "id": "sad",
+        "pose": "sad",
+        "events": [],
+        "priority": 10,
+        "duration_ms": 0,
+        "programs": []
+      },
+      {
         "id": "waking",
         "pose": "waking",
         "events": [
@@ -5371,14 +5533,14 @@
           {
             "position": [
               152.6,
-              143
+              138
             ],
             "roundness": 0.35,
             "cap_tension": 0.55
           },
           {
             "position": [
-              127.7,
+              120,
               179.5
             ],
             "roundness": 0.35,
@@ -5387,7 +5549,7 @@
           {
             "position": [
               86.6,
-              144.4
+              138
             ],
             "roundness": 0.35,
             "cap_tension": 0.55
@@ -5460,14 +5622,14 @@
           {
             "position": [
               233.4,
-              144.4
+              138
             ],
             "roundness": 0.35,
             "cap_tension": 0.55
           },
           {
             "position": [
-              192.3,
+              200,
               179.5
             ],
             "roundness": 0.35,
@@ -5476,7 +5638,7 @@
           {
             "position": [
               167.4,
-              143
+              138
             ],
             "roundness": 0.35,
             "cap_tension": 0.55

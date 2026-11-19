@@ -1,0 +1,20 @@
+[
+  {"result":"expression", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"a01\",\"ttl_ms\":3000,\"expression\":{\"name\":\"happy\",\"duration_ms\":2000}}"},
+  {"result":"expression", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"a02\",\"ttl_ms\":3000,\"expression\":{\"name\":\"sad\",\"duration_ms\":2000}}"},
+  {"result":"expression", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"a03\",\"ttl_ms\":3000,\"expression\":{\"name\":\"angry\",\"duration_ms\":2000}}"},
+  {"result":"rest", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"abcd\",\"ttl_ms\":3000,\"action\":{\"name\":\"rest\"}}"},
+  {"result":"invalid", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"abcd\",\"ttl_ms\":3000,\"action\":{\"name\":\"rest\"},\"expression\":{\"name\":\"happy\",\"duration_ms\":1000}}"},
+  {"result":"expression", "json":"{\"type\":\"pet.intent\",\"version\":2.0,\"id\":\"a\",\"ttl_ms\":1.0,\"expression\":{\"name\":\"idle\",\"duration_ms\":500.0}}"},
+  {"result":"invalid", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"a\\n\",\"ttl_ms\":3000,\"expression\":{\"name\":\"happy\",\"duration_ms\":2000}}"},
+  {"result":"invalid", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"a\\u0000b\",\"ttl_ms\":3000,\"expression\":{\"name\":\"happy\",\"duration_ms\":2000}}"},
+  {"result":"unsupported", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"ab\",\"ttl_ms\":1,\"sound\":{\"name\":\"chirp\"}}"},
+  {"result":"unsupported", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"abc\",\"ttl_ms\":5000,\"expression\":{\"name\":\"alert\",\"duration_ms\":500},\"light\":{\"name\":\"happy\",\"duration_ms\":5000}}"},
+  {"result":"invalid", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"a\",\"ttl_ms\":3000}"},
+  {"result":"invalid", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"a\",\"ttl_ms\":3000,\"expression\":{\"name\":\"happy\",\"duration_ms\":499}}"},
+  {"result":"invalid", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"a\",\"ttl_ms\":3000,\"expression\":{\"name\":\"thinking\",\"duration_ms\":2000}}"},
+  {"result":"invalid", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"a\",\"id\":\"b\",\"ttl_ms\":3000,\"expression\":{\"name\":\"happy\",\"duration_ms\":2000}}"},
+  {"result":"invalid", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"a\",\"ttl_ms\":true,\"expression\":{\"name\":\"happy\",\"duration_ms\":2000}}"},
+  {"result":"invalid", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"a\",\"ttl_ms\":3000,\"sound\":null}"},
+  {"result":"invalid", "json":"{\"type\":\"pet.intent\",\"version\":1,\"id\":\"a\",\"ttl_ms\":3000,\"expression\":{\"name\":\"happy\",\"duration_ms\":2000}}"},
+  {"result":"invalid", "json":"{\"type\":\"pet.intent\",\"version\":2,\"id\":\"a\",\"ttl_ms\":3000,\"expression\":{\"name\":\"happy\",\"duration_ms\":2000,\"extra\":1}}"}
+]
