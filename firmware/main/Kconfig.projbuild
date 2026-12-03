@@ -26,6 +26,14 @@ config PET_PIXEL_FACE
         display. Experimental: requires visual and hardware performance review.
         Disabled by default; the smooth renderer remains the fallback.
 
+config PET_PIXEL_STATUS
+    bool "Experimental pixel-grid status overlay"
+    depends on PET_PIXEL_FACE
+    default n
+    help
+        Draw fixed Wi-Fi and battery indicators above the animated pixel face.
+        Unknown battery and Wi-Fi readings are shown as unknown, not healthy.
+
 config PET_BASELINE_NO_WAKE
     bool "Disable WakeNet for pet-only performance baseline"
     depends on STACKCHAN_MINIMAL_PET_BASE

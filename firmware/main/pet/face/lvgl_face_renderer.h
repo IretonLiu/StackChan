@@ -4,6 +4,7 @@
 #pragma once
 
 #include "glyph_paths.h"
+#include "pixel_status_overlay.h"
 
 #include <lvgl.h>
 
@@ -35,6 +36,8 @@ public:
 
     void render(const FacePose& pose);
     void render(const FaceDrawing& drawing);
+    [[nodiscard]] bool pixelStatusEnabled() const;
+    void updatePixelStatus(PixelStatus status);
     [[nodiscard]] LvglFaceRenderStageMetrics lastStageMetrics() const
     {
         return last_stage_metrics_;
@@ -43,6 +46,7 @@ public:
 private:
     struct PixelState;
     void renderPixel(const FaceDrawing& drawing);
+    void presentPixel();
     PixelState* pixel_state_ = nullptr;
     void clearArea(const lv_area_t& area, Color color);
     void clearCoverageArea(const lv_area_t& area);

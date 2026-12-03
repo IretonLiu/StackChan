@@ -7,6 +7,10 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <lvgl.h>
+#include <sdkconfig.h>
+#if CONFIG_PET_PIXEL_STATUS
+#include <hal/pet/pet_hardware.h>
+#endif
 
 namespace pet::face {
 
@@ -56,6 +60,21 @@ void LvglFacePresenter::onTimer(lv_timer_t* timer)
 
 void LvglFacePresenter::presentLatest()
 {
+#if CONFIG_PET_PIXEL_STATUS
+    const int64_t now=esp_timer_get_time();
+    if (renderer_.pixelStatusEnabled() && (last_status_poll_us_ == 0 || now-last_status_poll_us_ >= 1000000)) {
+        last_status_poll_us_=now;
+        PixelStatus status{};
+        switch (PetHardware::wifiStatus()) {
+        case PetWifiStatus::Connected: status.wifi=PixelWifiStatus::Connected; break;
+        case PetWifiStatus::Disconnected: status.wifi=PixelWifiStatus::Disconnected; break;
+        case PetWifiStatus::Unknown: status.wifi=PixelWifiStatus::Unknown; break;
+        }
+        int percent=0;
+        if (PetHardware::batteryLevel(percent)) status.battery_percent=percent;
+        renderer_.updatePixelStatus(status);
+    }
+#endif
     FaceDrawingMailbox::ReadLease lease;
     if (!mailbox_.consumeLatest(lease)) {
         return;

@@ -57,6 +57,7 @@ private:
 
     FaceDrawingMailbox& mailbox_;
     LvglFaceRenderer renderer_;
+    int64_t last_status_poll_us_ = 0;
     lv_timer_t* timer_ = nullptr;
     std::atomic_uint32_t renders_{0};
     std::atomic_uint32_t render_us_{0};

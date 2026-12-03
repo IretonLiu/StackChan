@@ -253,7 +253,12 @@ struct LvglFaceRenderer::PixelState {
     PixelFaceRasterizer rasterizer{};
     PixelFaceRasterizer::Frame current{};
     PixelFaceRasterizer::Frame previous{};
+    bool current_valid = false;
     bool previous_valid = false;
+#if CONFIG_PET_PIXEL_STATUS
+    PixelStatusOverlay status{};
+    bool status_dirty = false;
+#endif
 };
 
 LvglFaceRenderer::LvglFaceRenderer(lv_obj_t* parent)
@@ -340,6 +345,27 @@ void LvglFaceRenderer::clearCoverageArea(const lv_area_t& area)
     }
 }
 
+bool LvglFaceRenderer::pixelStatusEnabled() const
+{
+#if CONFIG_PET_PIXEL_STATUS
+    return pixel_state_ != nullptr;
+#else
+    return false;
+#endif
+}
+
+void LvglFaceRenderer::updatePixelStatus(PixelStatus status)
+{
+#if CONFIG_PET_PIXEL_STATUS
+    if (pixel_state_ != nullptr && pixel_state_->status.update(status)) {
+        pixel_state_->status_dirty = true;
+        if (pixel_state_->current_valid) presentPixel();
+    }
+#else
+    (void)status;
+#endif
+}
+
 void LvglFaceRenderer::renderPixel(const FaceDrawing& drawing)
 {
     last_stage_metrics_ = {};
@@ -350,8 +376,18 @@ void LvglFaceRenderer::renderPixel(const FaceDrawing& drawing)
         return;
     }
     last_stage_metrics_.ink_us = static_cast<uint32_t>(esp_timer_get_time() - started);
-    const auto dirty = pixelGridDifference(pixel_state_->current.data(), pixel_state_->previous.data(),
-                                           pixel_state_->previous_valid);
+    pixel_state_->current_valid = true;
+    presentPixel();
+}
+
+void LvglFaceRenderer::presentPixel()
+{
+    if (pixel_state_ == nullptr || draw_buffer_ == nullptr || !pixel_state_->current_valid) return;
+    auto dirty = pixelGridDifference(pixel_state_->current.data(), pixel_state_->previous.data(),
+                                     pixel_state_->previous_valid);
+#if CONFIG_PET_PIXEL_STATUS
+    if (pixel_state_->status_dirty) PixelStatusOverlay::includeDirty(dirty);
+#endif
     if (dirty.empty()) return;
     const int64_t expand_started = esp_timer_get_time();
     auto* pixels = reinterpret_cast<uint16_t*>(draw_buffer_->data);
@@ -363,7 +399,11 @@ void LvglFaceRenderer::renderPixel(const FaceDrawing& drawing)
     bool line_valid=false;
     for (int y=dirty.top; y<=dirty.bottom; ++y) {
         for (int x=dirty.left; x<=dirty.right; ++x) {
-            const uint16_t color = pixel_state_->current[y * PixelGrid::kWidth + x];
+            uint16_t color = pixel_state_->current[y * PixelGrid::kWidth + x];
+#if CONFIG_PET_PIXEL_STATUS
+            const uint8_t status_index=pixel_state_->status.indexAt(x,y);
+            if (status_index != PixelStatusOverlay::Transparent) color=PixelStatusOverlay::rgb565(status_index);
+#endif
             if (!line_valid || color != last_color) {
                 last_line=sourceOverRgb565({96,100,100}, .25f, color);
                 last_color=color;
@@ -385,6 +425,9 @@ void LvglFaceRenderer::renderPixel(const FaceDrawing& drawing)
     lv_obj_invalidate_area(canvas_, &area);
     pixel_state_->previous = pixel_state_->current;
     pixel_state_->previous_valid = true;
+#if CONFIG_PET_PIXEL_STATUS
+    pixel_state_->status_dirty = false;
+#endif
     last_stage_metrics_.clear_us = static_cast<uint32_t>(esp_timer_get_time() - expand_started);
 }
 

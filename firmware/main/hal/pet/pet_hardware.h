@@ -21,6 +21,8 @@ enum class PetHeadInteraction : uint8_t {
     Release,
 };
 
+enum class PetWifiStatus : uint8_t { Unknown, Connected, Disconnected };
+
 class PetHardware {
 public:
     PetHardware() = delete;
@@ -56,6 +58,10 @@ public:
     // Status LEDs. Left and right rings are driven independently so motion
     // can indicate direction while emotional states stay symmetric.
     static void setStatusLights(uint32_t left_rgb, uint32_t right_rgb);
+
+    // Cached board reading. False means unavailable; never invent 100%.
+    static bool batteryLevel(int& percent);
+    static PetWifiStatus wifiStatus();
 
     // Temporary face-state brightness changes never persist user settings.
     static void setDisplayBrightness(uint8_t brightness);

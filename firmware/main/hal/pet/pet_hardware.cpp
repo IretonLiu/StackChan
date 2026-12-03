@@ -3,6 +3,8 @@
  */
 #include "pet_hardware.h"
 #include "pet_hardware_policy.h"
+#include "pet_poc_wifi.h"
+#include <sdkconfig.h>
 
 #include <audio/audio_codec.h>
 #include <board.h>
@@ -72,6 +74,22 @@ public:
 };
 
 }  // namespace
+
+bool PetHardware::batteryLevel(int& percent)
+{
+    bool charging = false;
+    bool discharging = false;
+    return Board::GetInstance().GetBatteryLevel(percent, charging, discharging);
+}
+
+PetWifiStatus PetHardware::wifiStatus()
+{
+#if CONFIG_PET_POC_WIFI
+    return pet::hardware::pocWifiConnected() ? PetWifiStatus::Connected : PetWifiStatus::Disconnected;
+#else
+    return PetWifiStatus::Unknown;
+#endif
+}
 
 void PetHardware::initialize()
 {
