@@ -45,6 +45,9 @@ struct FacePath {
     bool masked_occluder = false;
     // Painter order; ties retain authored node order.
     int16_t layer = 0;
+    // Optional, immutable authored node identity; procedural legacy drawings
+    // leave this null. The generic renderer does not depend on it.
+    const char* node_id = nullptr;
 };
 
 struct FaceDrawing {

@@ -33,6 +33,9 @@ struct FacePresetNodeDefinition {
     int16_t layer = 0;
     shape::CircleParameters circle{};
     shape::RoundedPolygonParameters rounded_polygon{};
+    // Stable authored node identifier, used by optional presentation adapters.
+    // Existing aggregate definitions may omit it and retain a null id.
+    const char* id = nullptr;
 };
 
 struct FacePresetDefinition {

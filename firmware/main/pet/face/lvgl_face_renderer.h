@@ -41,6 +41,9 @@ public:
     }
 
 private:
+    struct PixelState;
+    void renderPixel(const FaceDrawing& drawing);
+    PixelState* pixel_state_ = nullptr;
     void clearArea(const lv_area_t& area, Color color);
     void clearCoverageArea(const lv_area_t& area);
 

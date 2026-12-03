@@ -68,7 +68,16 @@ class FacePresetCompilerTest(unittest.TestCase):
             self.assertIn("FaceMotionSource::Keyframes", header.read_text())
             self.assertIn("FaceMotionSource::Sine", header.read_text())
             source = directory / "generated_test.cpp"
-            source.write_text(f'#include "{header}"\nint main() {{ return 0; }}\n')
+            source.write_text(f'''#include "{header}"
+#include <string_view>
+constexpr bool has_id(std::string_view id) {{
+    for (const auto& node : pet::preset::generated::k_kiwi_v2_eyelids_nodes)
+        if (node.id && std::string_view(node.id) == id) return true;
+    return false;
+}}
+static_assert(has_id("left-eye") && has_id("right-pupil"));
+int main() {{ return 0; }}
+''')
             build = subprocess.run(["g++", "-std=c++17", "-I", str(FIRMWARE / "main"), str(source), "-c",
                                     "-o", str(directory / "generated_test.o")], capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)

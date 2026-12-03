@@ -5,6 +5,11 @@
 
 #include "face_pixel_compositor.h"
 #include "glyph_paths.h"
+#include "pixel_face_rasterizer.h"
+#include <sdkconfig.h>
+#include <esp_heap_caps.h>
+#include <esp_log.h>
+#include <new>
 
 #include <esp_attr.h>
 #include <esp_timer.h>
@@ -244,8 +249,42 @@ void rasterizeScanline(const FacePath& path, CachedPath& cache, const lv_area_t&
 
 }  // namespace
 
+struct LvglFaceRenderer::PixelState {
+    PixelFaceRasterizer rasterizer{};
+    PixelFaceRasterizer::Frame current{};
+    PixelFaceRasterizer::Frame previous{};
+    bool previous_valid = false;
+};
+
 LvglFaceRenderer::LvglFaceRenderer(lv_obj_t* parent)
 {
+#if CONFIG_PET_PIXEL_FACE
+    void* pixel_memory = heap_caps_calloc(1, sizeof(PixelState), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (pixel_memory != nullptr) {
+        pixel_state_ = new (pixel_memory) PixelState{};
+        canvas_ = lv_canvas_create(parent);
+        lv_obj_set_size(canvas_, kDesignWidth, kDesignHeight);
+        lv_obj_align(canvas_, LV_ALIGN_CENTER, 0, 0);
+        lv_obj_remove_flag(canvas_, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(canvas_, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(canvas_, LV_OBJ_FLAG_EVENT_BUBBLE);
+        draw_buffer_ = lv_draw_buf_create(kDesignWidth, kDesignHeight, LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
+        if (draw_buffer_ != nullptr) {
+            lv_canvas_set_draw_buf(canvas_, draw_buffer_);
+            drawing_background_ = {248, 245, 237};
+            clearArea({0, 0, kCanvasWidth - 1, kCanvasHeight - 1}, drawing_background_);
+            lv_obj_invalidate(canvas_);
+            ESP_LOGI("PetFace", "experimental 53x40 pixel renderer enabled");
+            return;
+        }
+        lv_obj_delete(canvas_);
+        canvas_ = nullptr;
+        pixel_state_->~PixelState();
+        heap_caps_free(pixel_state_);
+        pixel_state_ = nullptr;
+    }
+    ESP_LOGE("PetFace", "pixel renderer allocation failed; falling back to smooth renderer");
+#endif
     canvas_ = lv_canvas_create(parent);
     lv_obj_set_size(canvas_, static_cast<lv_coord_t>(kDesignWidth), static_cast<lv_coord_t>(kDesignHeight));
     lv_obj_align(canvas_, LV_ALIGN_CENTER, 0, 0);
@@ -266,6 +305,11 @@ LvglFaceRenderer::LvglFaceRenderer(lv_obj_t* parent)
 
 LvglFaceRenderer::~LvglFaceRenderer()
 {
+    if (pixel_state_ != nullptr) {
+        pixel_state_->~PixelState();
+        heap_caps_free(pixel_state_);
+        pixel_state_ = nullptr;
+    }
     if (coverage_buffer_ != nullptr) lv_draw_buf_destroy(coverage_buffer_);
     if (draw_buffer_ != nullptr) lv_draw_buf_destroy(draw_buffer_);
     if (canvas_ != nullptr) lv_obj_delete(canvas_);
@@ -296,8 +340,60 @@ void LvglFaceRenderer::clearCoverageArea(const lv_area_t& area)
     }
 }
 
+void LvglFaceRenderer::renderPixel(const FaceDrawing& drawing)
+{
+    last_stage_metrics_ = {};
+    if (pixel_state_ == nullptr || draw_buffer_ == nullptr) return;
+    const int64_t started = esp_timer_get_time();
+    if (!pixel_state_->rasterizer.render(drawing, pixel_state_->current)) {
+        ESP_LOGE("PetFace", "pixel face rasterization failed; preserving previous frame");
+        return;
+    }
+    last_stage_metrics_.ink_us = static_cast<uint32_t>(esp_timer_get_time() - started);
+    const auto dirty = pixelGridDifference(pixel_state_->current.data(), pixel_state_->previous.data(),
+                                           pixel_state_->previous_valid);
+    if (dirty.empty()) return;
+    const int64_t expand_started = esp_timer_get_time();
+    auto* pixels = reinterpret_cast<uint16_t*>(draw_buffer_->data);
+    const uint32_t stride = draw_buffer_->header.stride / 2;
+    // Fill each changed cell directly into the display canvas; the 1px grid
+    // is part of that expansion, not a second full-screen filter. Adjacent
+    // cells usually share a color, so avoid repeated float blending.
+    uint16_t last_color=0, last_line=0;
+    bool line_valid=false;
+    for (int y=dirty.top; y<=dirty.bottom; ++y) {
+        for (int x=dirty.left; x<=dirty.right; ++x) {
+            const uint16_t color = pixel_state_->current[y * PixelGrid::kWidth + x];
+            if (!line_valid || color != last_color) {
+                last_line=sourceOverRgb565({96,100,100}, .25f, color);
+                last_color=color;
+                line_valid=true;
+            }
+            const uint16_t line=last_line;
+            const int sx=PixelGrid::screenX(x), sy=PixelGrid::screenY(y);
+            for (int dy=0; dy<PixelGrid::kScale; ++dy) {
+                uint16_t* row=pixels+static_cast<size_t>(sy+dy)*stride+sx;
+                row[0]=line;
+                std::fill(row+1,row+PixelGrid::kScale,dy == 0 ? line : color);
+            }
+        }
+    }
+    const lv_area_t area{PixelGrid::screenX(dirty.left), PixelGrid::screenY(dirty.top),
+                         PixelGrid::screenX(dirty.right)+PixelGrid::kScale-1,
+                         PixelGrid::screenY(dirty.bottom)+PixelGrid::kScale-1};
+    lv_draw_buf_flush_cache(draw_buffer_, &area);
+    lv_obj_invalidate_area(canvas_, &area);
+    pixel_state_->previous = pixel_state_->current;
+    pixel_state_->previous_valid = true;
+    last_stage_metrics_.clear_us = static_cast<uint32_t>(esp_timer_get_time() - expand_started);
+}
+
 void LvglFaceRenderer::render(const FaceDrawing& drawing)
 {
+    if (pixel_state_ != nullptr) {
+        renderPixel(drawing);
+        return;
+    }
     last_stage_metrics_ = {};
     if (draw_buffer_ == nullptr || coverage_buffer_ == nullptr || drawing.path_count == 0 ||
         drawing.path_count > kMaxFacePaths)

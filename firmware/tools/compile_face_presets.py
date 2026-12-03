@@ -524,13 +524,13 @@ def emit(scenes, output, contract):
             prefix = f'{{ShapeKind::{"Circle" if node["kind"] == "circle" else "RoundedPolygon"}, {{{c(s["color"])}, {f(s["opacity"])}, {f(s["stroke_width"])}, {str(s["fill"]).lower()}, {str(s["stroke"]).lower()}}}, {{{v(t["translation"])}, {f(t["rotation"])}, {v(t["scale"])}, {v(t["pivot"])}}}, {node["parent_index"]}, {str(node["masked_occluder"]).lower()}, {node["layer"]}, '
             if node["kind"] == "circle":
                 center, radius = node["circle"]
-                lines.append(prefix + "{" + v(center) + ", " + f(radius) + "}, {}},")
+                lines.append(prefix + "{" + v(center) + ", " + f(radius) + "}, {}, " + json.dumps(node["id"]) + "},")
             else:
                 positions, corners, edges = node["polygon"]
                 ps = ", ".join(v(x) for x in positions)
                 cs = ", ".join("{" + f(x[0]) + ", " + f(x[1]) + "}" for x in corners)
                 es = ", ".join("{" + f(x[0]) + ", " + f(x[1]) + ", " + f(x[2]) + "}" for x in edges)
-                lines.append(prefix + "{}, {" + str(len(positions)) + ", {{" + ps + "}}, {{" + cs + "}}, {{" + es + "}}}},")
+                lines.append(prefix + "{}, {" + str(len(positions)) + ", {{" + ps + "}}, {{" + cs + "}}, {{" + es + "}}}, " + json.dumps(node["id"]) + "},")
         lines += ["};"]
         poses = scene["poses"]
         for pose in poses:

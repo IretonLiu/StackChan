@@ -17,6 +17,15 @@ config STACKCHAN_ENABLE_XIAOZHI_RUNTIME
         wake-word code, and remote-avatar services. This does not control the
         small inherited board compatibility layer required by Pet Base.
 
+config PET_PIXEL_FACE
+    bool "Experimental low-resolution pixel face"
+    depends on STACKCHAN_MINIMAL_PET_BASE
+    default n
+    help
+        Render the procedural face on a fixed 53x40 grid and expand to the
+        display. Experimental: requires visual and hardware performance review.
+        Disabled by default; the smooth renderer remains the fallback.
+
 config PET_BASELINE_NO_WAKE
     bool "Disable WakeNet for pet-only performance baseline"
     depends on STACKCHAN_MINIMAL_PET_BASE

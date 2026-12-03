@@ -63,6 +63,11 @@ target_compile_features(face_pixel_compositor_test PRIVATE cxx_std_17)
 
 add_test(NAME face_pixel_compositor_test COMMAND $<TARGET_FILE:face_pixel_compositor_test>)
 
+add_executable(pixel_face_rasterizer_test pixel_face_rasterizer_test.cpp)
+target_include_directories(pixel_face_rasterizer_test PRIVATE ../main)
+target_compile_features(pixel_face_rasterizer_test PRIVATE cxx_std_17)
+add_test(NAME pixel_face_rasterizer_test COMMAND $<TARGET_FILE:pixel_face_rasterizer_test>)
+
 add_executable(pet_hardware_policy_test
     pet_hardware_policy_test.cpp
     ../main/hal/pet/pet_hardware_policy.cpp
