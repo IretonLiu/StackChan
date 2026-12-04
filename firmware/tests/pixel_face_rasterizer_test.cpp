@@ -73,7 +73,28 @@ int main()
     assert(raster.render(whisker,b));
     bool found=false; for(int y=20;y<30;++y) for(int x=3;x<12;++x) found |= b[y*PixelGrid::kWidth+x]!=white;
     assert(found);
+    // Happy's sub-grid eyelid gap gets one extra logical row, without
+    // modifying the authored path or widening other animation goals.
+    FaceDrawing happy{}; happy.background={255,255,255}; happy.path_count=5;
+    happy.paths[0]=rect(30,30,290,220,{0,0,0});
+    happy.paths[1]=rect(86,100,146,178,{255,255,255}); happy.paths[1].node_id="left-eye";
+    happy.paths[2]=rect(174,100,234,178,{255,255,255}); happy.paths[2].node_id="right-eye";
+    happy.paths[3]=rect(60,144,150,200,{0,0,0},true);
+    happy.paths[3].node_id="left-lower-eyelid-mask"; happy.paths[3].layer=10;
+    happy.paths[4]=rect(170,144,260,200,{0,0,0},true);
+    happy.paths[4].node_id="right-lower-eyelid-mask"; happy.paths[4].layer=10;
+    assert(raster.render(happy,a));
+    happy.pixel_widen_happy_eyes=true;
+    assert(raster.render(happy,b));
+    assert(a[24*PixelGrid::kWidth+16]==packRgb565({0,0,0}));
+    assert(b[24*PixelGrid::kWidth+16]==white);
+    assert(a[24*PixelGrid::kWidth+36]==packRgb565({0,0,0}));
+    assert(b[24*PixelGrid::kWidth+36]==white);
+    happy.pixel_widen_happy_eyes=false;
+    assert(raster.render(happy,b));
+    assert(pixelGridDifference(a.data(),b.data(),true).empty());
     // Motion remains procedural and changes the resulting grid image.
+    assert(raster.render(e,a));
     for(auto& command:e.paths[3].commands) if(command.type==PathCommandType::Move || command.type==PathCommandType::Line) command.first.x-=6;
     assert(raster.render(e,b));
     assert(!pixelGridDifference(a.data(),b.data(),true).empty());

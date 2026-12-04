@@ -6,6 +6,7 @@
 #include <pet/preset/face_preset_registry.h>
 #include <pet/preset/face_preset_renderer.h>
 #include <cstdio>
+#include <string_view>
 
 int main()
 {
@@ -31,7 +32,9 @@ int main()
             pet::face::FaceDrawing drawing{};
             if (!pet::preset::evaluateFacePreset(*preset,0,evaluation) ||
                 !pet::preset::advanceFaceAnimation(*preset,.02f,evaluation,runtime) ||
-                !pet::preset::buildFaceDrawing(evaluation,drawing) || !raster.render(drawing,pixels)) {
+                !pet::preset::buildFaceDrawing(evaluation,drawing)) return 5;
+            drawing.pixel_widen_happy_eyes = std::string_view(name)=="happy";
+            if (!raster.render(drawing,pixels)) {
                 std::fprintf(stderr,"Pixel render failed for %s at frame %d\n",name,i);return 5;
             }
             ++rendered;

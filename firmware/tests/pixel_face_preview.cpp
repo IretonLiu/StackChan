@@ -8,8 +8,9 @@
 
 int main(int argc, char** argv)
 {
-    if (argc < 2 || argc > 3) return 2;
-    const float seconds=argc==3 ? std::stof(argv[2]) : 1.0f;
+    if (argc < 2 || argc > 4) return 2;
+    const float seconds=argc>=3 ? std::stof(argv[2]) : 1.0f;
+    const char* goal=argc==4 ? argv[3] : nullptr;
     if (seconds<0.0f || seconds>60.0f) return 2;
     const auto* preset=pet::preset::defaultFacePreset();
     pet::face::FaceDrawing drawing{};
@@ -17,6 +18,7 @@ int main(int argc, char** argv)
     pet::preset::FaceAnimationRuntime runtime{};
     if (!preset || !pet::preset::evaluateFacePreset(*preset,0,evaluation) ||
         !pet::preset::initializeFaceAnimation(*preset,evaluation,runtime)) return 1;
+    if (goal && !pet::preset::dispatchFaceAnimationGoal(*preset,goal,evaluation,runtime,true)) return 1;
     for (float t=0;t<seconds;) {
         const float dt=std::min(0.02f,seconds-t);
         if (dt<=0 || !pet::preset::evaluateFacePreset(*preset,0,evaluation) ||
@@ -24,6 +26,7 @@ int main(int argc, char** argv)
         t+=dt;
     }
     if (!pet::preset::buildFaceDrawing(evaluation,drawing)) return 1;
+    drawing.pixel_widen_happy_eyes = goal != nullptr && std::string_view(goal) == "happy";
     pet::face::PixelFaceRasterizer raster;
     pet::face::PixelFaceRasterizer::Frame pixels{};
     if (!raster.render(drawing,pixels)) return 1;

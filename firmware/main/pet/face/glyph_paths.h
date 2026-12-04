@@ -54,6 +54,8 @@ struct FaceDrawing {
     Color background{};
     std::array<FacePath, kMaxFacePaths> paths{};
     uint8_t path_count = 0;
+    // Optional semantic presentation hint; smooth vector rendering ignores it.
+    bool pixel_widen_happy_eyes = false;
 };
 
 /**

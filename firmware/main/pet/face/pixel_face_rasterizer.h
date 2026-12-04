@@ -64,7 +64,7 @@ public:
                 output[i]=opaque ? packed : sourceOverRgb565(color,path.style.opacity,output[i]);
             };
             if (path.masked_occluder) {
-                if (!paintOccluder(path,paint)) return false;
+                if (!paintOccluder(path,drawing.pixel_widen_happy_eyes,paint)) return false;
                 continue;
             }
             const int eye=eyeSide(path.node_id);
@@ -227,11 +227,19 @@ private:
         }
         return true;
     }
-    template<class Paint> bool paintOccluder(const FacePath& path,Paint paint)
+    template<class Paint> bool paintOccluder(const FacePath& path,bool widen_happy,Paint paint)
     {
         temporary_.fill(0);
         painted_.fill(0);
-        if(!scan(path,[&](int i){temporary_[i]=1;})) return false;
+        // Move only the lower lids down one logical row for the happy goal.
+        // The source paths and smooth renderer remain untouched; other goals,
+        // including the ordinary blink, retain the original mask positions.
+        const bool shift = widen_happy &&
+            (same(path.node_id,"left-lower-eyelid-mask") || same(path.node_id,"right-lower-eyelid-mask"));
+        if(!scan(path,[&](int i){
+            const int moved=i+(shift ? PixelGrid::kWidth : 0);
+            if(moved<PixelGrid::kCount) temporary_[moved]=1;
+        })) return false;
         // Adjacent samples cover adapted eye edges. The final two oval rows
         // retain their contour, avoiding over-expansion seen in the study.
         for(int i=0;i<PixelGrid::kCount;++i) {

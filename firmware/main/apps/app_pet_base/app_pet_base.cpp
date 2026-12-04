@@ -312,6 +312,12 @@ void AppPetBase::onRunning()
             ++_face_diagnostics.builds;
 
             if (built) {
+                // Happy's authored eyelid gap is narrower than a grid cell.
+                // Give the pixel adapter a semantic hint without changing the
+                // smooth pose, blink program or animation engine.
+                const auto* goal = _animation_runtime.active_goal;
+                _preset_drawing.pixel_widen_happy_eyes =
+                    goal != nullptr && goal->id != nullptr && std::string_view(goal->id) == "happy";
                 started_us = esp_timer_get_time();
                 const bool published = _drawing_mailbox.publish(_preset_drawing);
                 accumulateMicros(static_cast<uint32_t>(esp_timer_get_time() - started_us),
