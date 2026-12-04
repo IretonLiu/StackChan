@@ -3,6 +3,7 @@
  */
 #include "pet_hardware.h"
 #include "pet_hardware_policy.h"
+#include "pet_servo_power_policy.h"
 #include "pet_poc_wifi.h"
 #include <sdkconfig.h>
 
@@ -20,6 +21,7 @@ namespace {
 std::atomic_uint8_t s_head_interactions{0};
 std::atomic_bool s_shake{false};
 bool s_input_bridge_installed = false;
+bool s_servo_power_armed = false;
 
 constexpr uint8_t interactionMask(PetHeadInteraction interaction)
 {
@@ -58,6 +60,33 @@ void installInputBridge()
         }
     });
 }
+
+class StackChanServoPowerPort final : public PetServoPowerPort {
+public:
+    void setRail(bool enabled) override { GetHAL().setServoPowerEnabled(enabled); }
+    void waitForServoBoot() override { GetHAL().delay(700); }
+    bool setBothTorque(bool enabled) override
+    {
+        // Try torque-off during power-up; servos may need time before their
+        // UART is ready. Torque-on is never blindly retried.
+        const int attempts = enabled ? 1 : 8;
+        for (int attempt=0; attempt<attempts; ++attempt) {
+            if (GetStackChan().motion().setBothTorqueVerified(enabled)) return true;
+            if (attempt+1<attempts) GetHAL().delay(50);
+        }
+        return false;
+    }
+    bool stageBothCurrentPositions() override
+    {
+        // The servo rail can rise before both UART responders are ready. Retry
+        // reads/staging briefly without ever substituting a fallback position.
+        for (int attempt=0; attempt<5; ++attempt) {
+            if (GetStackChan().motion().stageBothPresentPositions()) return true;
+            GetHAL().delay(50);
+        }
+        return false;
+    }
+};
 
 class StackChanSafeIdlePort final : public PetSafeIdlePort {
 public:
@@ -114,13 +143,16 @@ void PetHardware::feedWatchdog()
 
 void PetHardware::enterSafeIdle(uint32_t status_light_rgb)
 {
+    s_servo_power_armed = false;
     StackChanSafeIdlePort port;
     PetHardwarePolicy::establishSafeIdle(port, status_light_rgb);
 }
 
 void PetHardware::update()
 {
-    GetStackChan().update();
+    // An unpowered servo cannot reply; avoid repeated UART timeouts while
+    // keeping LEDs and other non-motion components responsive.
+    GetStackChan().update(s_servo_power_armed);
 }
 
 bool PetHardware::consumeHeadInteraction(PetHeadInteraction interaction)
@@ -137,22 +169,31 @@ bool PetHardware::consumeShake()
 
 void PetHardware::setHeadPose(int16_t yaw, int16_t pitch, uint16_t speed)
 {
+    if (!s_servo_power_armed) return;
     GetStackChan().motion().moveWithSpeed(yaw, pitch, speed);
 }
 
-void PetHardware::setServoPowerEnabled(bool enabled)
+bool PetHardware::setServoPowerEnabled(bool enabled)
 {
-    GetHAL().setServoPowerEnabled(enabled);
+    if (!enabled) {
+        s_servo_power_armed = false;
+        GetHAL().setServoPowerEnabled(false);
+        return true;
+    }
+    if (s_servo_power_armed) return true;
+    StackChanServoPowerPort port;
+    s_servo_power_armed = PetServoPowerPolicy::arm(port);
+    return s_servo_power_armed;
 }
 
 bool PetHardware::headMoving()
 {
-    return GetStackChan().motion().isMoving();
+    return s_servo_power_armed && GetStackChan().motion().isMoving();
 }
 
 int16_t PetHardware::headYaw()
 {
-    return static_cast<int16_t>(GetStackChan().motion().getCurrentYawAngle());
+    return s_servo_power_armed ? static_cast<int16_t>(GetStackChan().motion().getCurrentYawAngle()) : 0;
 }
 
 void PetHardware::setStatusLights(uint32_t left_rgb, uint32_t right_rgb)

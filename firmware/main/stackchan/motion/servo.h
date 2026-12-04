@@ -101,6 +101,11 @@ public:
         return false;
     }
 
+    // Explicitly verified startup operations. Unsupported servos fail closed;
+    // no guessed position may be used to arm a pet servo.
+    virtual bool setTorqueVerified(bool enabled) { (void)enabled; return false; }
+    virtual bool stagePresentPosition() { return false; }
+
     /**
      * @brief Auto release torque on rest
      *

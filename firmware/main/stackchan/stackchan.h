@@ -127,7 +127,7 @@ public:
      * @brief Update
      *
      */
-    void update()
+    void update(bool update_motion = true)
     {
         _modifier_pool.forEach([this](Modifier* modifier, int id) { modifier->_update(*this); });
         _modifier_pool.cleanup();
@@ -136,7 +136,7 @@ public:
             _avatar->update();
         }
 
-        if (_motion) {
+        if (_motion && update_motion) {
             _motion->update();
         }
 

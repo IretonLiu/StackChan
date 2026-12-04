@@ -73,6 +73,11 @@ target_include_directories(pixel_status_overlay_test PRIVATE ../main)
 target_compile_features(pixel_status_overlay_test PRIVATE cxx_std_17)
 add_test(NAME pixel_status_overlay_test COMMAND $<TARGET_FILE:pixel_status_overlay_test>)
 
+add_executable(pet_servo_power_policy_test pet_servo_power_policy_test.cpp)
+target_include_directories(pet_servo_power_policy_test PRIVATE ../main)
+target_compile_features(pet_servo_power_policy_test PRIVATE cxx_std_17)
+add_test(NAME pet_servo_power_policy_test COMMAND $<TARGET_FILE:pet_servo_power_policy_test>)
+
 add_executable(pet_hardware_policy_test
     pet_hardware_policy_test.cpp
     ../main/hal/pet/pet_hardware_policy.cpp

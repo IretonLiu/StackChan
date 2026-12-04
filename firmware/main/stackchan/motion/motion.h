@@ -153,6 +153,8 @@ public:
     int getCurrentYawAngle();
     int getCurrentPitchAngle();
     void setTorqueEnabled(bool enabled);
+    [[nodiscard]] bool setBothTorqueVerified(bool enabled);
+    [[nodiscard]] bool stageBothPresentPositions();
     void setAutoTorqueReleaseEnabled(bool enabled);
     void setAutoAngleSyncEnabled(bool enabled);
 

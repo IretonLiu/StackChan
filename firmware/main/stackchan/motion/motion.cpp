@@ -114,6 +114,23 @@ void Motion::setTorqueEnabled(bool enabled)
     _pitch_servo->setTorqueEnabled(enabled);
 }
 
+bool Motion::setBothTorqueVerified(bool enabled)
+{
+    // Release both even if one fails; never energize the second if the first
+    // could not be verified. The caller removes rail power on any failure.
+    const bool yaw = _yaw_servo->setTorqueVerified(enabled);
+    if (enabled && !yaw) return false;
+    const bool pitch = _pitch_servo->setTorqueVerified(enabled);
+    return yaw && pitch;
+}
+
+bool Motion::stageBothPresentPositions()
+{
+    const bool yaw = _yaw_servo->stagePresentPosition();
+    const bool pitch = _pitch_servo->stagePresentPosition();
+    return yaw && pitch;
+}
+
 void Motion::setAutoTorqueReleaseEnabled(bool enabled)
 {
     _yaw_servo->setAutoTorqueReleaseEnabled(enabled);

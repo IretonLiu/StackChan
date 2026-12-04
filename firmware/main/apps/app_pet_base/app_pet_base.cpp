@@ -470,13 +470,15 @@ void AppPetBase::onScreenTap(lv_event_t* event)
 
 void AppPetBase::applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutput& output, uint32_t now_ms)
 {
-    // Energize before sending a target. The behaviour state machine owns both
-    // decisions, while PetHardware is the only code that reaches the board.
+    // A power-on handshake verifies both real positions and stages a hold
+    // before any behavior target. Failed arming leaves the rail off.
     if (output.servo_power_changed) {
-        PetHardware::setServoPowerEnabled(output.servo_power);
-        _servo_power_enabled = output.servo_power;
+        const bool applied = PetHardware::setServoPowerEnabled(output.servo_power);
+        _servo_power_enabled = applied && output.servo_power;
+        if (!applied) mclog::tagError(kTag, "servo arm failed; rail disabled and motion suppressed");
+        else if (output.servo_power) mclog::tagInfo(kTag, "servo positions verified before enabling motion");
     }
-    if (output.servo_move) {
+    if (output.servo_move && _servo_power_enabled) {
         PetHardware::setHeadPose(output.servo_yaw, output.servo_pitch, output.servo_speed);
     }
     if (output.brightness_changed) {

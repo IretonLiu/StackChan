@@ -48,7 +48,9 @@ public:
     // Pet behaviour is the only application-level source of servo movement.
     // Angles are the board motion subsystem's tenths-of-a-degree units.
     static void setHeadPose(int16_t yaw, int16_t pitch, uint16_t speed);
-    static void setServoPowerEnabled(bool enabled);
+    // Enabling verifies a torque-off, current-position hold before arming.
+    // A failed handshake removes rail power and returns false.
+    [[nodiscard]] static bool setServoPowerEnabled(bool enabled);
 
     // Read-only mirror of the physical head so LED feedback can follow real
     // motion instead of guessing from command timers.

@@ -118,9 +118,53 @@ public:
 
     bool getTorqueEnabled() override
     {
-        int torque_enable = _scs_bus.ReadToqueEnable(_config.id);
-        // mclog::tagInfo(_tag, "id: {} torque enable: {}", _id, torque_enable);
-        return torque_enable > 0;
+        const int torque_enable = _scs_bus.readByte(_config.id, SCSCL_TORQUE_ENABLE);
+        return torque_enable == 1 && _scs_bus.getLastError() == 0 && _scs_bus.getState() == 0;
+    }
+
+    bool setTorqueVerified(bool enabled) override
+    {
+        // Some servos omit write acknowledgements. Readback, not the write
+        // ACK alone, determines whether the requested torque state took effect.
+        const int ack = _scs_bus.EnableTorque(_config.id, enabled ? 1 : 0);
+        const int observed = _scs_bus.readByte(_config.id, SCSCL_TORQUE_ENABLE);
+        const bool observed_ok = enabled ? observed == 1 : observed == 0;
+        const bool ok = observed_ok && _scs_bus.getLastError() == 0 && _scs_bus.getState() == 0;
+        if (!ok) mclog::tagWarn(_tag, "id: {} torque {} not verified (ack {}, read {}, error {}, status {})",
+                                _config.id, enabled, ack, observed, _scs_bus.getLastError(), _scs_bus.getState());
+        return ok;
+    }
+
+    bool stagePresentPosition() override
+    {
+        // Never hold a synthetic fallback or silently clamp an out-of-range
+        // physical pose. Both servos must be torque-off before this runs.
+        const int raw = _scs_bus.ReadPos(_config.id);
+        if (_scs_bus.getLastError() != 0 || _scs_bus.getState() != 0 || !is_raw_pos_valid(raw) ||
+            raw < _runtime_raw_pos_limit.x || raw > _runtime_raw_pos_limit.y) {
+            mclog::tagWarn(_tag, "id: {} invalid startup position {} (error {}, status {})",
+                           _config.id, raw, _scs_bus.getLastError(), _scs_bus.getState());
+            return false;
+        }
+        const int angle = raw_pos_to_angle(raw);
+        // Startup may be a little outside the normal motion envelope. Allow a
+        // narrow boundary margin, but never move the servo to a clamped pose.
+        // One tenth is 0.1 degree, matching the motion API's control units.
+        constexpr int kStartupMarginTenths = 60;
+        if (angle < getAngleLimit().x - kStartupMarginTenths ||
+            angle > getAngleLimit().y + kStartupMarginTenths) {
+            mclog::tagWarn(_tag, "id: {} startup angle {} outside safe limits", _config.id, angle);
+            return false;
+        }
+        const int ack = _scs_bus.WritePos(_config.id, raw, 20, 0);
+        const int goal = _scs_bus.readWord(_config.id, SCSCL_GOAL_POSITION_L);
+        if (goal != raw || _scs_bus.getLastError() != 0 || _scs_bus.getState() != 0) {
+            mclog::tagWarn(_tag, "id: {} startup hold not verified (ack {}, expected {}, read {}, error {}, status {})",
+                           _config.id, ack, raw, goal, _scs_bus.getLastError(), _scs_bus.getState());
+            return false;
+        }
+        stop_motion_at_angle(angle);
+        return true;
     }
 
     void setCurrentAngleAsZero() override

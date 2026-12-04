@@ -8,17 +8,19 @@ namespace {
 
 constexpr int16_t kHomeYaw               = 0;
 constexpr int16_t kHomePitch             = 0;
-constexpr int16_t kIdleGlancePitch       = 70;
+constexpr int16_t kIdleGlancePitch       = 90;
 constexpr int16_t kPettingPitch          = 260;
 constexpr int16_t kStartledPitch         = 240;
 constexpr int16_t kSleepPitch            = 30;
-constexpr uint16_t kWakeSpeed            = 220;
-constexpr uint16_t kIdleGlanceSpeed      = 160;
+constexpr uint16_t kStartupSpeed         = 40;
+constexpr uint16_t kWakeSpeed            = 75;
+constexpr uint16_t kIdleGlanceSpeed      = 45;
+constexpr uint16_t kIdleReturnSpeed      = 45;
 constexpr uint16_t kPettingSpeed         = 260;
 constexpr uint16_t kGentleReturnSpeed    = 105;
 constexpr uint16_t kStartledSpeed        = 520;
 constexpr uint16_t kSleepSpeed           = 140;
-constexpr uint32_t kIdleGlanceHoldMs     = 700;
+constexpr uint32_t kIdleGlanceHoldMs     = 4000;
 constexpr uint32_t kStartledHoldMs       = 650;
 constexpr uint32_t kServoSleepReleaseMs  = 1200;
 
@@ -67,7 +69,7 @@ PetFaceBehaviourOutput PetFaceBehaviourController::initialize(uint32_t now_ms)
     PetFaceBehaviourOutput output;
     output.servo_power_changed = true;
     output.servo_power         = true;
-    commandServo(output, kHomeYaw, kHomePitch, kWakeSpeed);
+    commandServo(output, kHomeYaw, kHomePitch, kStartupSpeed);
     return output;
 }
 
@@ -142,7 +144,7 @@ PetFaceBehaviourOutput PetFaceBehaviourController::idleServoMotion(uint32_t now_
         idle_glance_return_pending_ = false;
         next_idle_glance_ms_        = now_ms + nextIdleGlanceDelayMs();
         PetFaceBehaviourOutput output;
-        commandServo(output, kHomeYaw, kHomePitch, kGentleReturnSpeed);
+        commandServo(output, kHomeYaw, kHomePitch, kIdleReturnSpeed);
         return output;
     }
     if (!idle_glance_return_pending_ && elapsed(now_ms, next_idle_glance_ms_)) {
@@ -329,13 +331,14 @@ PetFaceBehaviourOutput PetFaceBehaviourController::shutdown()
 uint32_t PetFaceBehaviourController::nextIdleGlanceDelayMs()
 {
     random_state_ = random_state_ * 1664525u + 1013904223u;
-    return 4500u + random_state_ % 4501u;
+    // Longer pauses and a slower, longer movement avoid rapid tiny jitters.
+    return 26000u + random_state_ % 16001u;
 }
 
 int16_t PetFaceBehaviourController::nextGlanceYaw()
 {
     random_state_ = random_state_ * 1664525u + 1013904223u;
-    const int16_t magnitude = static_cast<int16_t>(100u + random_state_ % 81u);
+    const int16_t magnitude = static_cast<int16_t>(260u + random_state_ % 81u);
     return (random_state_ & 0x80000000u) == 0 ? magnitude : static_cast<int16_t>(-magnitude);
 }
 
