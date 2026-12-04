@@ -25,7 +25,7 @@ class PixelStatusOverlay {
 public:
     enum : uint8_t { Transparent, WifiBlue, BatteryGreen, BatteryAmber, Muted, Alert };
     static constexpr int kWifiX=3, kWifiY=1, kWifiW=7, kWifiH=7;
-    static constexpr int kBatteryX=45, kBatteryY=2, kBatteryW=6, kBatteryH=4;
+    static constexpr int kBatteryX=44, kBatteryY=2, kBatteryW=6, kBatteryH=4;
 
     bool update(PixelStatus status)
     {
@@ -42,12 +42,13 @@ public:
         if (status.wifi == PixelWifiStatus::Disconnected) {
             for (int n=0;n<7;++n) setWifi(3+n,1+n,Alert);
         }
-        // Upper-right 5x4 outline plus a one-cell terminal.
-        for (int x=45;x<=49;++x) { setBattery(x,2,bc); setBattery(x,5,bc); }
-        for (int y=3;y<=4;++y) { setBattery(45,y,bc); setBattery(49,y,bc); }
-        setBattery(50,3,bc);
+        // Upper-right 5x4 outline with a centred two-cell terminal. The body
+        // and terminal mirror top-to-bottom across the icon's x axis, and the
+        // icon right edge leaves the same three-cell margin as Wi-Fi's left.
+        for (int x=44;x<=48;++x) { setBattery(x,2,bc); setBattery(x,5,bc); }
+        for (int y=3;y<=4;++y) { setBattery(44,y,bc); setBattery(48,y,bc); setBattery(49,y,bc); }
         const int level = status.battery_percent <= 0 ? 0 : std::max(1,(status.battery_percent*3+50)/100);
-        for (int x=46;x<46+level;++x) for (int y=3;y<=4;++y) setBattery(x,y,bc);
+        for (int x=45;x<45+level;++x) for (int y=3;y<=4;++y) setBattery(x,y,bc);
         previous_=status; valid_=true;
         return true;
     }
