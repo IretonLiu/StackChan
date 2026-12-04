@@ -26,6 +26,14 @@ config PET_PIXEL_FACE
         display. Experimental: requires visual and hardware performance review.
         Disabled by default; the smooth renderer remains the fallback.
 
+config PET_WATER_ANIMATION
+    bool "Experimental water-bottle animation (long-press demo)"
+    depends on PET_PIXEL_FACE
+    default n
+    help
+        Enable a manual, local-only water-bottle morph preview. Long-press the
+        pet screen while idle; this does not enable reminder scheduling.
+
 config PET_PIXEL_STATUS
     bool "Experimental pixel-grid status overlay"
     depends on PET_PIXEL_FACE

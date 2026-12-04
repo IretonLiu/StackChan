@@ -125,6 +125,9 @@ void AppPetBase::onOpen()
     _panel->setBorderWidth(0);
     _panel->setPaddingAll(0);
     lv_obj_add_event_cb(_panel->get(), &AppPetBase::onScreenTap, LV_EVENT_CLICKED, this);
+#if CONFIG_PET_WATER_ANIMATION
+    lv_obj_add_event_cb(_panel->get(), &AppPetBase::onScreenLongPress, LV_EVENT_LONG_PRESSED, this);
+#endif
 
     _preset            = pet::preset::defaultFacePreset();
     const uint32_t now = PetHardware::millis();
@@ -160,6 +163,9 @@ void AppPetBase::onOpen()
     _lights.initialize(now);
     updateLights(now);
     _screen_tapped.store(false, std::memory_order_release);
+    _screen_long_pressed.store(false, std::memory_order_release);
+    _suppress_long_press_click.store(false, std::memory_order_release);
+    _water_animation.cancel();
     _pose_dirty                    = false;
     _face_diagnostics.started_ms   = now;
     _wake_word_resume_ms           = 0;
@@ -228,14 +234,17 @@ void AppPetBase::onRunning()
     }
     pet::behaviour::PetExpressionRequest expression_request;
     if (_expression_mailbox.take(expression_request)) {
+        cancelWaterAnimation();
         if (startExpression(expression_request, now) != pet::behaviour::PetCommandStatus::Started)
             mclog::tagWarn(kTag, "expression request rejected by local policy");
     }
 
     if (_screen_tapped.exchange(false, std::memory_order_acq_rel)) {
+        cancelWaterAnimation();
         applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::ScreenTap, now, brightness), now);
     }
     if (_wake_word.consumeDetected()) {
+        cancelWaterAnimation();
 #if CONFIG_PET_POC_SERVER
         _poc_server_pending = true;
 #endif
@@ -247,6 +256,7 @@ void AppPetBase::onRunning()
         _wake_ack_pending = true;
     }
     if (PetHardware::consumeHeadInteraction(PetHeadInteraction::Press)) {
+        cancelWaterAnimation();
         applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::HeadPress, now, brightness), now);
     }
     // Consume both directions unconditionally. Short-circuiting here leaves the
@@ -254,6 +264,7 @@ void AppPetBase::onRunning()
     const bool swipe_forward  = PetHardware::consumeHeadInteraction(PetHeadInteraction::SwipeForward);
     const bool swipe_backward = PetHardware::consumeHeadInteraction(PetHeadInteraction::SwipeBackward);
     if (swipe_forward || swipe_backward) {
+        cancelWaterAnimation();
         // Bound diagnostic output even if a noisy sensor generates repeated gestures.
         static uint32_t last_head_stroke_log_ms = 0;
         if (now - last_head_stroke_log_ms >= 2000) {
@@ -263,12 +274,31 @@ void AppPetBase::onRunning()
         applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::HeadStroke, now, brightness), now);
     }
     if (PetHardware::consumeHeadInteraction(PetHeadInteraction::Release)) {
+        cancelWaterAnimation();
         applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::HeadRelease, now, brightness), now);
     }
     if (PetHardware::consumeShake()) {
+        cancelWaterAnimation();
         applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::Shake, now, brightness), now);
     }
+#if CONFIG_PET_WATER_ANIMATION
+    if (_screen_long_pressed.exchange(false, std::memory_order_acq_rel)) {
+        const bool idle_goal=_preset != nullptr && _animation_runtime.active_goal == _animation_runtime.default_goal &&
+                             !PetHardware::headMoving();
+        if (pet::behaviour::WaterAnimation::mayStart(
+                _behaviour.state() == pet::behaviour::PetFaceBehaviourState::Awake,
+                _behaviour.serverExpressionActive(),speechSessionActive(),_poc_server_pending,idle_goal) &&
+            _water_animation.start(now)) {
+            _pose_dirty=true;
+            mclog::tagInfo(kTag, "water-bottle demo started");
+        } else {
+            mclog::tagInfo(kTag, "water-bottle demo unavailable while busy or resting");
+        }
+    }
+#endif
     applyBehaviourOutput(_behaviour.advance(now, brightness, speechSessionActive()), now);
+    if (speechSessionActive() || _behaviour.serverExpressionActive() ||
+        _behaviour.state() != pet::behaviour::PetFaceBehaviourState::Awake) cancelWaterAnimation();
     dispatchPendingAudio(now);
     const bool wake_fault = _wake_word.status() == pet::wake::PetWakeWordStatus::Fault;
     if (wake_fault && !_wake_fault_reported) {
@@ -282,7 +312,9 @@ void AppPetBase::onRunning()
         _last_face_update_ms        = now;
         // A newly selected pose must render even if the spring barely moves on the first
         // frame, so the explicit dirty flag is OR-ed with the engine's movement report.
-        const bool pose_dirty = _pose_dirty;
+        const bool water_was_active = _water_animation.active();
+        const auto water_frame = _water_animation.sample(now);
+        const bool pose_dirty = _pose_dirty || (water_was_active && !water_frame.active);
         _pose_dirty           = false;
         bool changed          = false;
         ++_face_diagnostics.frames;
@@ -304,7 +336,7 @@ void AppPetBase::onRunning()
         // then replaces any pending state in the fixed mailbox. LVGL consumes
         // only the newest completed drawing on its own task.
         bool built = true;
-        if (evaluated && advanced && (pose_dirty || changed)) {
+        if (evaluated && advanced && (pose_dirty || changed || water_frame.active)) {
             started_us = esp_timer_get_time();
             built = pet::preset::buildFaceDrawing(_preset_evaluation, _preset_drawing);
             accumulateMicros(static_cast<uint32_t>(esp_timer_get_time() - started_us), _face_diagnostics.build_us,
@@ -318,6 +350,10 @@ void AppPetBase::onRunning()
                 const auto* goal = _animation_runtime.active_goal;
                 _preset_drawing.pixel_widen_happy_eyes =
                     goal != nullptr && goal->id != nullptr && std::string_view(goal->id) == "happy";
+                _preset_drawing.water_animation_active=water_frame.active;
+                _preset_drawing.water_morph=water_frame.morph;
+                _preset_drawing.water_shake_degrees=water_frame.shake_degrees;
+                _preset_drawing.water_eye_offset=water_frame.eye_offset;
                 started_us = esp_timer_get_time();
                 const bool published = _drawing_mailbox.publish(_preset_drawing);
                 accumulateMicros(static_cast<uint32_t>(esp_timer_get_time() - started_us),
@@ -462,14 +498,35 @@ void AppPetBase::onScreenTap(lv_event_t* event)
 {
     auto* app = static_cast<AppPetBase*>(lv_event_get_user_data(event));
     if (app != nullptr) {
-        // LVGL owns this callback. Only hand the generic event to the app task;
-        // never evaluate a pose or render from the input callback.
+        // A long press already requested the demo; its release must not also
+        // produce a tap and immediately interrupt it.
+        if (app->_suppress_long_press_click.exchange(false, std::memory_order_acq_rel)) return;
+        // LVGL owns this callback; only hand the event to the app task.
         app->_screen_tapped.store(true, std::memory_order_release);
+    }
+}
+
+void AppPetBase::onScreenLongPress(lv_event_t* event)
+{
+    auto* app=static_cast<AppPetBase*>(lv_event_get_user_data(event));
+    if (app != nullptr) {
+        app->_suppress_long_press_click.store(true, std::memory_order_release);
+        app->_screen_long_pressed.store(true, std::memory_order_release);
+    }
+}
+
+void AppPetBase::cancelWaterAnimation()
+{
+    if (_water_animation.active()) {
+        _water_animation.cancel();
+        _pose_dirty=true;
     }
 }
 
 void AppPetBase::applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutput& output, uint32_t now_ms)
 {
+    if (output.animation != pet::behaviour::PetFaceAnimationCommand::None || output.reset_expression ||
+        output.servo_move || output.servo_power_changed || output.brightness_changed) cancelWaterAnimation();
     // A power-on handshake verifies both real positions and stages a hold
     // before any behavior target. Failed arming leaves the rail off.
     if (output.servo_power_changed) {

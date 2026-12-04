@@ -56,6 +56,12 @@ struct FaceDrawing {
     uint8_t path_count = 0;
     // Optional semantic presentation hint; smooth vector rendering ignores it.
     bool pixel_widen_happy_eyes = false;
+    // Local-only visual study; the pixel renderer interprets this without
+    // changing authored geometry, status indicators or hardware behavior.
+    bool water_animation_active = false;
+    uint8_t water_morph = 0;
+    int8_t water_shake_degrees = 0;
+    int8_t water_eye_offset = 0;
 };
 
 /**

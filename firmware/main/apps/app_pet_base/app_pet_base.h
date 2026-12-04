@@ -8,6 +8,7 @@
 #include <pet/behaviour/pet_face_behaviour_controller.h>
 #include <pet/behaviour/pet_command_bridge.h>
 #include <pet/behaviour/pet_light_behaviour_controller.h>
+#include <pet/behaviour/water_animation.h>
 #include <pet/face/face_drawing_mailbox.h>
 #include <pet/face/lvgl_face_presenter.h>
 #include <pet/preset/face_preset_evaluator.h>
@@ -46,6 +47,8 @@ public:
 
 private:
     static void onScreenTap(lv_event_t* event);
+    static void onScreenLongPress(lv_event_t* event);
+    void cancelWaterAnimation();
     void applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutput& output, uint32_t now_ms);
     void updateLights(uint32_t now_ms);
     void dispatchPendingAudio(uint32_t now_ms);
@@ -69,6 +72,9 @@ private:
     pet::behaviour::PetLightBehaviourController _lights{};
     pet::wake::PetWakeWordService _wake_word{};
     std::atomic_bool _screen_tapped{false};
+    std::atomic_bool _screen_long_pressed{false};
+    std::atomic_bool _suppress_long_press_click{false};
+    pet::behaviour::WaterAnimation _water_animation{};
     pet::face::FaceDrawing _preset_drawing{};
     struct FaceDiagnostics {
         uint32_t started_ms       = 0;

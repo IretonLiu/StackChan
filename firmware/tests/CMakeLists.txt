@@ -68,6 +68,22 @@ target_include_directories(pixel_face_rasterizer_test PRIVATE ../main)
 target_compile_features(pixel_face_rasterizer_test PRIVATE cxx_std_17)
 add_test(NAME pixel_face_rasterizer_test COMMAND $<TARGET_FILE:pixel_face_rasterizer_test>)
 
+add_executable(water_pixel_render_test water_pixel_render_test.cpp)
+target_include_directories(water_pixel_render_test PRIVATE ../main)
+target_compile_features(water_pixel_render_test PRIVATE cxx_std_17)
+target_compile_definitions(water_pixel_render_test PRIVATE CONFIG_PET_WATER_ANIMATION=1)
+add_test(NAME water_pixel_render_test COMMAND $<TARGET_FILE:water_pixel_render_test>)
+
+add_executable(water_bottle_morph_test water_bottle_morph_test.cpp)
+target_include_directories(water_bottle_morph_test PRIVATE ../main)
+target_compile_features(water_bottle_morph_test PRIVATE cxx_std_17)
+add_test(NAME water_bottle_morph_test COMMAND $<TARGET_FILE:water_bottle_morph_test>)
+
+add_executable(water_animation_test water_animation_test.cpp)
+target_include_directories(water_animation_test PRIVATE ../main)
+target_compile_features(water_animation_test PRIVATE cxx_std_17)
+add_test(NAME water_animation_test COMMAND $<TARGET_FILE:water_animation_test>)
+
 add_executable(pixel_status_overlay_test pixel_status_overlay_test.cpp)
 target_include_directories(pixel_status_overlay_test PRIVATE ../main)
 target_compile_features(pixel_status_overlay_test PRIVATE cxx_std_17)
