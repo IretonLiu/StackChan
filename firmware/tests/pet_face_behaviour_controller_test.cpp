@@ -1,5 +1,6 @@
 #include <pet/behaviour/pet_face_behaviour_controller.h>
 #include <pet/behaviour/pet_command_bridge.h>
+#include <pet/behaviour/pet_reported_state.h>
 
 #include <cassert>
 #include <cstring>
@@ -11,6 +12,28 @@ using pet::behaviour::PetFaceAnimationCommand;
 using pet::behaviour::PetFaceBehaviourController;
 using pet::behaviour::PetFaceBehaviourState;
 using pet::behaviour::PetFaceInput;
+
+void testControllerStateSyncIsBoundedAndReconnectsWithSnapshot()
+{
+    using namespace pet::behaviour;
+    assert(reportState(PetFaceBehaviourState::Awake) == PetReportedState::Awake);
+    assert(reportState(PetFaceBehaviourState::Happy) == PetReportedState::Awake);
+    assert(reportState(PetFaceBehaviourState::Sleepy) == PetReportedState::Sleeping);
+    assert(reportState(PetFaceBehaviourState::Waking) == PetReportedState::Waking);
+    assert(std::strcmp(reportedStateName(PetReportedState::Sleeping), "sleeping") == 0);
+    assert(reportedStateName(static_cast<PetReportedState>(255)) == nullptr);
+    PetStateSync sync;
+    assert(!sync.needsSend(PetReportedState::Awake));  // old server didn't request reporting
+    sync.requestSnapshot();
+    assert(sync.needsSend(PetReportedState::Awake));
+    sync.sent(PetReportedState::Awake);
+    assert(!sync.needsSend(PetReportedState::Awake));
+    assert(sync.needsSend(PetReportedState::Sleeping));
+    sync.sent(PetReportedState::Sleeping);
+    assert(sync.needsSend(PetReportedState::Waking));
+    sync.requestSnapshot();  // explicit resync, even if unchanged
+    assert(sync.needsSend(PetReportedState::Sleeping));
+}
 
 void testCommandBridgeResultsAndSessionIsolation()
 {
@@ -154,6 +177,7 @@ void testStrokeAndReleaseKeepHappyForThreeSeconds()
     PetFaceBehaviourController controller;
     const auto startup = controller.initialize(0);
     assert(startup.servo_power_changed && startup.servo_power && startup.servo_move);
+    assert(startup.servo_speed <= 40); // gentle home after verified arming
 
     const auto petting = controller.handle(PetFaceInput::HeadStroke, 100, 80);
     assert(petting.animation == PetFaceAnimationCommand::HeadStroke);
@@ -210,26 +234,27 @@ void testExplicitRestUsesLocalSleepAndRespectsAudioAndTouch()
     assert(controller.state() == PetFaceBehaviourState::Awake);
     assert(controller.requestRest(20, 80, false, output) == PetExpressionPolicyResult::Allowed);
     assert(output.animation == PetFaceAnimationCommand::SleepTimeout);
-    assert(output.brightness_changed && output.brightness == 40);
+    assert(output.brightness_changed && output.brightness == 16);
     assert(controller.state() == PetFaceBehaviourState::Sleepy);
-    assert(controller.requestRest(21, 40, false, output) == PetExpressionPolicyResult::Allowed);
+    assert(controller.requestRest(21, 16, false, output) == PetExpressionPolicyResult::Allowed);
     assert(!output.brightness_changed);  // already resting; no double dimming
-    const auto release = controller.advance(1220, 40);
+    const auto release = controller.advance(1220, 16);
     assert(release.servo_power_changed && !release.servo_power);
-    const auto wake = controller.handle(PetFaceInput::WakeWord, 1300, 40);
+    const auto wake = controller.handle(PetFaceInput::WakeWord, 1300, 16);
     assert(wake.animation == PetFaceAnimationCommand::Wake && wake.brightness == 80);
     assert(controller.requestRest(1301, 80, false, output) == PetExpressionPolicyResult::Busy);
 }
 
-void testSessionStartedWhileAsleepWakesLocally()
+void testAudioOwnershipAloneDoesNotWakeSleepingPet()
 {
     PetFaceBehaviourController controller;
     static_cast<void>(controller.initialize(0));
     static_cast<void>(controller.advance(PetFaceBehaviourController::kSleepAfterMs, 80));
-    const auto wake = controller.advance(PetFaceBehaviourController::kSleepAfterMs + 1, 40, true);
-    assert(wake.animation == PetFaceAnimationCommand::Wake);
-    assert(wake.brightness_changed && wake.brightness == 80);
-    assert(controller.state() == PetFaceBehaviourState::Waking);
+    const auto output = controller.advance(PetFaceBehaviourController::kSleepAfterMs + 1, 16, true);
+    assert(output.animation == PetFaceAnimationCommand::None && !output.brightness_changed);
+    assert(controller.state() == PetFaceBehaviourState::Sleepy);
+    const auto release = controller.advance(PetFaceBehaviourController::kSleepAfterMs + 1200, 16, true);
+    assert(release.servo_power_changed && !release.servo_power);
 }
 
 void testAudioSessionTimerWrapsSafely()
@@ -252,14 +277,14 @@ void testSleepAndWakeRestoreBrightness()
     static_cast<void>(controller.initialize(0));
     const auto sleepy = controller.advance(PetFaceBehaviourController::kSleepAfterMs, 81);
     assert(sleepy.animation == PetFaceAnimationCommand::SleepTimeout);
-    assert(sleepy.brightness_changed && sleepy.brightness == 40);
+    assert(sleepy.brightness_changed && sleepy.brightness == 16);
     assert(sleepy.servo_move && sleepy.servo_pitch >= 0);
     assert(controller.state() == PetFaceBehaviourState::Sleepy);
 
-    const auto release = controller.advance(PetFaceBehaviourController::kSleepAfterMs + 1200, 40);
+    const auto release = controller.advance(PetFaceBehaviourController::kSleepAfterMs + 1200, 16);
     assert(release.servo_power_changed && !release.servo_power);
 
-    const auto waking = controller.handle(PetFaceInput::ScreenTap, PetFaceBehaviourController::kSleepAfterMs + 1201, 40);
+    const auto waking = controller.handle(PetFaceInput::ScreenTap, PetFaceBehaviourController::kSleepAfterMs + 1201, 16);
     assert(waking.animation == PetFaceAnimationCommand::Wake);
     assert(waking.brightness_changed && waking.brightness == 81);
     assert(waking.servo_power_changed && waking.servo_power && waking.servo_move);
@@ -267,6 +292,17 @@ void testSleepAndWakeRestoreBrightness()
     assert(controller.advance(PetFaceBehaviourController::kSleepAfterMs + 2001, 81).animation ==
            PetFaceAnimationCommand::None);
     assert(controller.state() == PetFaceBehaviourState::Awake);
+}
+
+void testSleepNeverBrightensAUserDimmedDisplay()
+{
+    for (uint8_t brightness = 0; brightness <= 6; ++brightness) {
+        PetFaceBehaviourController controller;
+        static_cast<void>(controller.initialize(0));
+        const auto sleep = controller.advance(PetFaceBehaviourController::kSleepAfterMs, brightness);
+        assert(sleep.brightness_changed && sleep.brightness <= brightness);
+        assert((brightness == 0 && sleep.brightness == 0) || (brightness != 0 && sleep.brightness == 1));
+    }
 }
 
 void testShutdownRestoresOnlyAnActiveSleepOverride()
@@ -287,10 +323,36 @@ void testWakeWordAcknowledgesAndWakes()
     static_cast<void>(controller.initialize(0));
     assert(controller.handle(PetFaceInput::WakeWord, 1, 80).animation == PetFaceAnimationCommand::ScreenTap);
     static_cast<void>(controller.advance(PetFaceBehaviourController::kSleepAfterMs + 1, 80));
-    const auto wake = controller.handle(PetFaceInput::WakeWord, PetFaceBehaviourController::kSleepAfterMs + 2, 40);
+    const auto wake = controller.handle(PetFaceInput::WakeWord, PetFaceBehaviourController::kSleepAfterMs + 2, 16);
     assert(wake.animation == PetFaceAnimationCommand::Wake);
     assert(wake.brightness_changed && wake.brightness == 80);
     assert(wake.servo_power_changed && wake.servo_power);
+}
+
+void testIdleGlancesAreSlowerAndModerate()
+{
+    PetFaceBehaviourController controller;
+    static_cast<void>(controller.initialize(0));
+    uint32_t last_return = 0;
+    uint32_t last_glance = 0;
+    unsigned glances = 0;
+    for (uint32_t now = 100; now < PetFaceBehaviourController::kSleepAfterMs; now += 100) {
+        const auto output = controller.advance(now, 80);
+        if (!output.servo_move) continue;
+        if (output.servo_yaw != 0) {
+            const int yaw = output.servo_yaw < 0 ? -output.servo_yaw : output.servo_yaw;
+            assert(now - last_return >= 26000 && now - last_return <= 42100);
+            assert(yaw >= 260 && yaw <= 340 && output.servo_pitch == 90);
+            assert(output.servo_speed <= 45);
+            last_glance = now;
+            ++glances;
+        } else {
+            assert(last_glance != 0 && now - last_glance == 4000);
+            assert(output.servo_pitch == 0 && output.servo_speed <= 45);
+            last_return = now;
+        }
+    }
+    assert(glances >= 2 && glances <= 4);
 }
 
 void testShakeUsesAStartledHeadPose()
@@ -304,14 +366,42 @@ void testShakeUsesAStartledHeadPose()
     assert(returned.servo_move && returned.servo_yaw == 0 && returned.servo_pitch == 0);
 }
 
-void testStrokeThatWakesThePetBecomesHappyAfterWake()
+void testSleepIgnoresNoisySensorsAndAcceptsExplicitServerWake()
+{
+    using namespace pet::behaviour;
+    PetFaceBehaviourController controller;
+    PetFaceBehaviourOutput output;
+    static_cast<void>(controller.initialize(0));
+    assert(controller.requestWake(1, output) == PetExpressionPolicyResult::Busy);
+    assert(controller.requestRest(10, 70, false, output) == PetExpressionPolicyResult::Allowed);
+    for (const auto input : {PetFaceInput::HeadPress, PetFaceInput::HeadStroke,
+                             PetFaceInput::HeadRelease, PetFaceInput::Shake}) {
+        output = controller.handle(input, 11, 14);
+        assert(output.animation == PetFaceAnimationCommand::None && !output.servo_move && !output.brightness_changed);
+        assert(controller.state() == PetFaceBehaviourState::Sleepy);
+    }
+    output = controller.advance(1210, 14);
+    assert(output.servo_power_changed && !output.servo_power);
+    for (uint32_t now : {2000u, 120000u, 600000u}) {
+        output = controller.advance(now, 14);
+        assert(controller.state() == PetFaceBehaviourState::Sleepy);
+        assert(output.animation == PetFaceAnimationCommand::None && !output.servo_move && !output.servo_power_changed);
+    }
+    assert(controller.requestWake(600001, output) == PetExpressionPolicyResult::Allowed);
+    assert(output.animation == PetFaceAnimationCommand::Wake && output.brightness == 70);
+    assert(output.servo_power_changed && output.servo_power && output.servo_move);
+    assert(controller.state() == PetFaceBehaviourState::Waking);
+}
+
+void testStrokeDuringAnExplicitWakeBecomesHappyAfterWake()
 {
     PetFaceBehaviourController controller;
     static_cast<void>(controller.initialize(0));
     static_cast<void>(controller.advance(PetFaceBehaviourController::kSleepAfterMs, 70));
     const uint32_t wake_started = PetFaceBehaviourController::kSleepAfterMs + 1;
-    assert(controller.handle(PetFaceInput::HeadStroke, wake_started, 35).animation == PetFaceAnimationCommand::Wake);
+    assert(controller.handle(PetFaceInput::ScreenTap, wake_started, 14).animation == PetFaceAnimationCommand::Wake);
     assert(controller.state() == PetFaceBehaviourState::Waking);
+    assert(controller.handle(PetFaceInput::HeadStroke, wake_started + 1, 70).animation == PetFaceAnimationCommand::None);
     assert(controller.advance(wake_started + PetFaceBehaviourController::kWakeDurationMs - 1, 70).animation ==
            PetFaceAnimationCommand::None);
     assert(controller.advance(wake_started + PetFaceBehaviourController::kWakeDurationMs, 70).animation ==
@@ -323,6 +413,7 @@ void testStrokeThatWakesThePetBecomesHappyAfterWake()
 
 int main()
 {
+    testControllerStateSyncIsBoundedAndReconnectsWithSnapshot();
     testCommandBridgeResultsAndSessionIsolation();
     testExpressionMailboxIsBoundedAndRejectsInvalidRequests();
     testServerExpressionsExpireAndNeverFakePetting();
@@ -334,12 +425,15 @@ int main()
     testAudioSessionInhibitsSleepAndRestartsIdleTimer();
     testSleepyExpressionCannotRunDuringAudio();
     testExplicitRestUsesLocalSleepAndRespectsAudioAndTouch();
-    testSessionStartedWhileAsleepWakesLocally();
+    testAudioOwnershipAloneDoesNotWakeSleepingPet();
     testAudioSessionTimerWrapsSafely();
     testSleepAndWakeRestoreBrightness();
+    testSleepNeverBrightensAUserDimmedDisplay();
     testShutdownRestoresOnlyAnActiveSleepOverride();
     testWakeWordAcknowledgesAndWakes();
+    testIdleGlancesAreSlowerAndModerate();
     testShakeUsesAStartledHeadPose();
-    testStrokeThatWakesThePetBecomesHappyAfterWake();
+    testSleepIgnoresNoisySensorsAndAcceptsExplicitServerWake();
+    testStrokeDuringAnExplicitWakeBecomesHappyAfterWake();
     return 0;
 }

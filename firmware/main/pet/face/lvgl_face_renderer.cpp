@@ -3,15 +3,15 @@
  */
 #include "lvgl_face_renderer.h"
 
+#include "face_outline_coverage.h"
 #include "face_pixel_compositor.h"
 #include "glyph_paths.h"
 #include "pixel_face_rasterizer.h"
 #include <sdkconfig.h>
-#include <esp_heap_caps.h>
-#include <esp_log.h>
-#include <new>
 
 #include <esp_attr.h>
+#include <esp_heap_caps.h>
+#include <esp_log.h>
 #include <esp_timer.h>
 
 #include <algorithm>
@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <new>
 
 namespace pet::face {
 namespace {
@@ -40,9 +41,10 @@ struct CachedSpan {
     int16_t end_q4 = 0;
 };
 
+template <uint8_t Subrows = 1>
 struct CachedPath {
-    std::array<std::array<CachedSpan, kMaxCachedSpansPerRow>, kCanvasHeight> rows{};
-    std::array<uint8_t, kCanvasHeight> counts{};
+    std::array<std::array<CachedSpan, kMaxCachedSpansPerRow>, kCanvasHeight * Subrows> rows{};
+    std::array<uint8_t, kCanvasHeight * Subrows> counts{};
     uint32_t geometry_hash = 0;
     bool valid             = false;
     bool overflow          = false;
@@ -51,7 +53,13 @@ struct CachedPath {
 // One renderer is active at a time. Keeping its immutable scanline cache in
 // internal RAM avoids repeated floating-point Bézier intersection work and
 // does not consume the face buffers' PSRAM bandwidth.
-DRAM_ATTR static std::array<CachedPath, kMaxFacePaths> s_cached_paths{};
+DRAM_ATTR static std::array<CachedPath<>, kMaxFacePaths> s_cached_paths{};
+// Bounded to the body and two outer appendages; PSRAM avoids consuming scarce
+// internal RAM. The renderer supports only one active instance.
+constexpr uint8_t kOutlineSubrows = 4;
+constexpr size_t kOutlinePathLimit = 3;
+using OutlineCaches = std::array<CachedPath<kOutlineSubrows>, kOutlinePathLimit>;
+static OutlineCaches* s_outline_caches = nullptr;
 
 Vec2 cubic(Vec2 first, Vec2 control_first, Vec2 control_second, Vec2 end, float t)
 {
@@ -181,9 +189,13 @@ uint32_t geometryHash(const FacePath& path)
     return (hash ^ path.command_count) * 16777619u;
 }
 
-void buildCachedPath(const FacePath& path, CachedPath& cache)
+template <uint8_t Subrows>
+void buildCachedPath(const FacePath& path, CachedPath<Subrows>& cache)
 {
-    cache = {};
+    // Clear only row counts; constructing a full four-sample cache temporary
+    // here would overflow the LVGL task stack. Unused span slots are ignored.
+    cache.counts.fill(0);
+    cache.overflow = false;
     cache.geometry_hash = geometryHash(path);
     cache.valid = true;
     std::array<Segment, kMaxSegments> segments{};
@@ -193,8 +205,10 @@ void buildCachedPath(const FacePath& path, CachedPath& cache)
         return;
     }
     std::array<float, kMaxSegments> intersections{};
-    for (int32_t y = 0; y < kCanvasHeight; ++y) {
-        const float scan_y = static_cast<float>(y) + 0.5f;
+    lv_area_t bounds{};
+    if (!pathArea(path, bounds)) return;
+    for (int32_t row = bounds.y1 * Subrows; row < (bounds.y2 + 1) * Subrows; ++row) {
+        const float scan_y = (static_cast<float>(row) + 0.5f) / Subrows;
         uint16_t count = 0;
         for (uint16_t edge = 0; edge < segment_count; ++edge) {
             const Segment& segment = segments[edge];
@@ -214,18 +228,18 @@ void buildCachedPath(const FacePath& path, CachedPath& cache)
             const int32_t end = std::clamp<int32_t>(static_cast<int32_t>(std::lround(intersections[pair + 1] * 16.0f)),
                                                     0, kCanvasWidth * 16);
             if (first >= end) continue;
-            uint8_t& span_count = cache.counts[y];
+            uint8_t& span_count = cache.counts[row];
             if (span_count == kMaxCachedSpansPerRow) {
                 cache.overflow = true;
                 return;
             }
-            cache.rows[y][span_count++] = {static_cast<int16_t>(first), static_cast<int16_t>(end)};
+            cache.rows[row][span_count++] = {static_cast<int16_t>(first), static_cast<int16_t>(end)};
         }
     }
 }
 
 template <typename Paint>
-void rasterizeScanline(const FacePath& path, CachedPath& cache, const lv_area_t& clip, Paint&& paint)
+void rasterizeScanline(const FacePath& path, CachedPath<>& cache, const lv_area_t& clip, Paint&& paint)
 {
     if (!path.style.fill || path.style.opacity <= 0.0f) return;
     if (!cache.valid || cache.geometry_hash != geometryHash(path)) buildCachedPath(path, cache);
@@ -243,6 +257,37 @@ void rasterizeScanline(const FacePath& path, CachedPath& cache, const lv_area_t&
             paint(first, y, scanlineCoverageQ4(span.first_q4, span.end_q4, first));
             for (int32_t x = first + 1; x < last; ++x) paint(x, y, uint8_t{16});
             paint(last, y, scanlineCoverageQ4(span.first_q4, span.end_q4, last));
+        }
+    }
+}
+
+// Four vertical samples improve outer coverage without filtering nearby pixels.
+template <typename Paint>
+void rasterizeOutline(const FacePath& path, CachedPath<kOutlineSubrows>& cache, const lv_area_t& clip, Paint&& paint)
+{
+    if (!path.style.fill || path.style.opacity <= 0.0f) return;
+    if (!cache.valid || cache.geometry_hash != geometryHash(path)) buildCachedPath(path, cache);
+    if (cache.overflow) {
+        ESP_LOGE("PetFace", "outline scanline cache overflow");
+        return;
+    }
+    std::array<uint8_t, kCanvasWidth> edges{};
+    std::array<int16_t, kCanvasWidth + 1> delta{};
+    for (int32_t y = clip.y1; y <= clip.y2; ++y) {
+        std::fill(edges.begin() + clip.x1, edges.begin() + clip.x2 + 1, uint8_t{0});
+        std::fill(delta.begin() + clip.x1, delta.begin() + clip.x2 + 1, int16_t{0});
+        for (uint8_t sub = 0; sub < kOutlineSubrows; ++sub) {
+            const int32_t row = y * kOutlineSubrows + sub;
+            for (uint8_t index = 0; index < cache.counts[row]; ++index) {
+                const CachedSpan& span = cache.rows[row][index];
+                accumulateOutlineSpan(edges.data(), delta.data(), clip.x1, clip.x2, span.first_q4, span.end_q4);
+            }
+        }
+        int16_t interior = 0;
+        for (int32_t x = clip.x1; x <= clip.x2; ++x) {
+            interior += delta[x];
+            const uint8_t alpha = resolveOutlineCoverage(static_cast<uint8_t>(interior + edges[x]));
+            if (alpha != 0) paint(x, y, alpha);
         }
     }
 }
@@ -290,6 +335,17 @@ LvglFaceRenderer::LvglFaceRenderer(lv_obj_t* parent)
     }
     ESP_LOGE("PetFace", "pixel renderer allocation failed; falling back to smooth renderer");
 #endif
+    if (s_outline_caches != nullptr) {
+        ESP_LOGE("PetFace", "multiple face renderers are not supported");
+        return;
+    }
+    void* memory = heap_caps_calloc(1, sizeof(OutlineCaches), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (memory == nullptr) {
+        ESP_LOGE("PetFace", "could not allocate outline scanline cache in PSRAM");
+        return;
+    }
+    s_outline_caches = new (memory) OutlineCaches{};
+    owns_outline_caches_ = true;
     canvas_ = lv_canvas_create(parent);
     lv_obj_set_size(canvas_, static_cast<lv_coord_t>(kDesignWidth), static_cast<lv_coord_t>(kDesignHeight));
     lv_obj_align(canvas_, LV_ALIGN_CENTER, 0, 0);
@@ -318,6 +374,11 @@ LvglFaceRenderer::~LvglFaceRenderer()
     if (coverage_buffer_ != nullptr) lv_draw_buf_destroy(coverage_buffer_);
     if (draw_buffer_ != nullptr) lv_draw_buf_destroy(draw_buffer_);
     if (canvas_ != nullptr) lv_obj_delete(canvas_);
+    if (owns_outline_caches_ && s_outline_caches != nullptr) {
+        s_outline_caches->~OutlineCaches();
+        heap_caps_free(s_outline_caches);
+        s_outline_caches = nullptr;
+    }
 }
 
 void LvglFaceRenderer::render(const FacePose& pose)
@@ -438,7 +499,7 @@ void LvglFaceRenderer::render(const FaceDrawing& drawing)
         return;
     }
     last_stage_metrics_ = {};
-    if (draw_buffer_ == nullptr || coverage_buffer_ == nullptr || drawing.path_count == 0 ||
+    if (!owns_outline_caches_ || s_outline_caches == nullptr || draw_buffer_ == nullptr || coverage_buffer_ == nullptr || drawing.path_count == 0 ||
         drawing.path_count > kMaxFacePaths)
         return;
 
@@ -488,10 +549,45 @@ void LvglFaceRenderer::render(const FaceDrawing& drawing)
     if (shell_index == drawing.path_count) return;
     const FacePath* shell = &drawing.paths[shell_index];
 
+    // Select the shell and up to two same-colored shapes extending beyond its
+    // bounds (the authored ears). Keep interior features on their old path.
+    std::array<int8_t, kMaxFacePaths> outline_slot{};
+    outline_slot.fill(-1);
+    outline_slot[shell_index] = 0;
+    size_t outline_count = 1;
+    lv_area_t shell_area{};
+    if (pathArea(*shell, shell_area)) {
+        for (uint8_t index = 0; index < drawing.path_count && outline_count < kOutlinePathLimit; ++index) {
+            const FacePath& path = drawing.paths[index];
+            lv_area_t area{};
+            if (index == shell_index || path.masked_occluder || path.layer != shell->layer ||
+                path.style.color.red != shell->style.color.red || path.style.color.green != shell->style.color.green ||
+                path.style.color.blue != shell->style.color.blue || !pathArea(path, area)) continue;
+            if (area.x1 < shell_area.x1 || area.y1 < shell_area.y1 ||
+                area.x2 > shell_area.x2 || area.y2 > shell_area.y2)
+                outline_slot[index] = static_cast<int8_t>(outline_count++);
+        }
+    }
+    static bool outline_selection_logged = false;
+    if (!outline_selection_logged) {
+        ESP_LOGI("PetFace", "four-row outline sampling enabled for %u paths", static_cast<unsigned>(outline_count));
+        outline_selection_logged = true;
+    }
+    const auto raster = [&](uint8_t index, auto&& paint) {
+        lv_area_t area{};
+        if (!pathArea(drawing.paths[index], area) || !intersects(area, dirty)) return;
+        const lv_area_t clip{std::max(area.x1, dirty.x1), std::max(area.y1, dirty.y1),
+                             std::min(area.x2, dirty.x2), std::min(area.y2, dirty.y2)};
+        if (outline_slot[index] >= 0)
+            rasterizeOutline(drawing.paths[index], (*s_outline_caches)[outline_slot[index]], clip, paint);
+        else
+            rasterizeScanline(drawing.paths[index], s_cached_paths[index], clip, paint);
+    };
+
     const uint32_t coverage_stride = coverage_buffer_->header.stride;
     auto* coverage = reinterpret_cast<uint8_t*>(coverage_buffer_->data);
     started = esp_timer_get_time();
-    rasterizeScanline(*shell, s_cached_paths[shell_index], dirty, [&](int32_t x, int32_t y, uint8_t alpha) {
+    raster(shell_index, [&](int32_t x, int32_t y, uint8_t alpha) {
         coverage[static_cast<size_t>(y) * coverage_stride + static_cast<size_t>(x)] = alpha;
     });
     last_stage_metrics_.coverage_us = static_cast<uint32_t>(esp_timer_get_time() - started);
@@ -504,13 +600,14 @@ void LvglFaceRenderer::render(const FaceDrawing& drawing)
     const uint32_t destination_stride = draw_buffer_->header.stride / 2;
     auto* destination = reinterpret_cast<uint16_t*>(draw_buffer_->data);
     const Color face_color = shell->style.color;
+    const uint16_t packed_face = packRgb565(face_color);
     for (uint8_t ordered = 0; ordered < drawing.path_count; ++ordered) {
         const FacePath& path = drawing.paths[order[ordered]];
         lv_area_t path_area{};
         if (!pathArea(path, path_area) || !intersects(path_area, dirty)) continue;
         started = esp_timer_get_time();
         if (path.masked_occluder) {
-            rasterizeScanline(path, s_cached_paths[order[ordered]], dirty, [&](int32_t x, int32_t y, uint8_t alpha) {
+            raster(order[ordered], [&](int32_t x, int32_t y, uint8_t alpha) {
                 const size_t offset = static_cast<size_t>(y) * destination_stride + static_cast<size_t>(x);
                 const uint8_t mask = coverage[static_cast<size_t>(y) * coverage_stride + static_cast<size_t>(x)];
                 if (mask != 0) {
@@ -518,20 +615,36 @@ void LvglFaceRenderer::render(const FaceDrawing& drawing)
                     // authored opacity fades to zero, so apply that authored
                     // transparency rather than treating every non-zero spring
                     // value as a fully closed lid.
-                    const uint8_t edge = std::min(alpha, mask);
-                    const float opacity = edge == 16 ? path.style.opacity : path.style.opacity * edge / 16.0f;
-                    destination[offset] = compositeMaskedOccluderRgb565(face_color, opacity, destination[offset]);
+                    destination[offset] = compositeMaskedCoverageRgb565(
+                        face_color, packed_face, path.style.opacity, alpha, mask, destination[offset]);
                 }
             });
             last_stage_metrics_.occluder_us += static_cast<uint32_t>(esp_timer_get_time() - started);
         } else {
-            rasterizeScanline(path, s_cached_paths[order[ordered]], dirty, [&](int32_t x, int32_t y, uint8_t alpha) {
+            const uint16_t packed_color = packRgb565(path.style.color);
+            const auto paint = [&](int32_t x, int32_t y, uint8_t alpha) {
                 const size_t offset = static_cast<size_t>(y) * destination_stride + static_cast<size_t>(x);
                 destination[offset] = path.style.opacity >= 1.0f && alpha == 16
-                                          ? packRgb565(path.style.color)
+                                          ? packed_color
                                           : sourceOverRgb565(path.style.color, path.style.opacity * alpha / 16.0f,
                                                              destination[offset]);
-            });
+            };
+            if (order[ordered] == shell_index) {
+                // Shell coverage was already rasterized for eyelid clipping.
+                // Reuse it at the shell's original painter-order position.
+                const int32_t x1 = std::max(path_area.x1, dirty.x1);
+                const int32_t x2 = std::min(path_area.x2, dirty.x2);
+                const int32_t y1 = std::max(path_area.y1, dirty.y1);
+                const int32_t y2 = std::min(path_area.y2, dirty.y2);
+                for (int32_t y = y1; y <= y2; ++y) {
+                    for (int32_t x = x1; x <= x2; ++x) {
+                        const uint8_t alpha = coverage[static_cast<size_t>(y) * coverage_stride + static_cast<size_t>(x)];
+                        if (alpha != 0) paint(x, y, alpha);
+                    }
+                }
+            } else {
+                raster(order[ordered], paint);
+            }
             last_stage_metrics_.ink_us += static_cast<uint32_t>(esp_timer_get_time() - started);
         }
     }

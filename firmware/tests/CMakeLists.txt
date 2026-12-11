@@ -43,6 +43,11 @@ target_compile_features(pet_audio_engine_test PRIVATE cxx_std_17)
 
 add_test(NAME pet_audio_engine_test COMMAND $<TARGET_FILE:pet_audio_engine_test>)
 
+add_executable(pet_speech_gate_test pet_speech_gate_test.cpp)
+target_include_directories(pet_speech_gate_test PRIVATE ../main)
+target_compile_features(pet_speech_gate_test PRIVATE cxx_std_17)
+add_test(NAME pet_speech_gate_test COMMAND $<TARGET_FILE:pet_speech_gate_test>)
+
 add_executable(pet_voice_activity_test
     pet_voice_activity_test.cpp
     ../main/pet/audio/pet_voice_activity.cpp
@@ -88,6 +93,11 @@ add_executable(pixel_status_overlay_test pixel_status_overlay_test.cpp)
 target_include_directories(pixel_status_overlay_test PRIVATE ../main)
 target_compile_features(pixel_status_overlay_test PRIVATE cxx_std_17)
 add_test(NAME pixel_status_overlay_test COMMAND $<TARGET_FILE:pixel_status_overlay_test>)
+
+add_executable(face_outline_coverage_test face_outline_coverage_test.cpp)
+target_include_directories(face_outline_coverage_test PRIVATE ../main)
+target_compile_features(face_outline_coverage_test PRIVATE cxx_std_17)
+add_test(NAME face_outline_coverage_test COMMAND $<TARGET_FILE:face_outline_coverage_test>)
 
 add_executable(pet_servo_power_policy_test pet_servo_power_policy_test.cpp)
 target_include_directories(pet_servo_power_policy_test PRIVATE ../main)

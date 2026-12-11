@@ -22,9 +22,9 @@ struct LvglFaceRenderStageMetrics {
 /**
  * Software scanline face rasterizer presented through an LVGL canvas.
  *
- * Fully covered opaque pixels overwrite; only horizontal boundary pixels
- * receive fractional coverage. Eyelids remain clipped to the face shell and
- * overwrite eyes away from their boundaries.
+ * Fully covered opaque pixels overwrite. Outer silhouette paths use four
+ * vertical coverage samples; interior paths retain horizontal edge coverage.
+ * Eyelids remain clipped to the face shell.
  */
 class LvglFaceRenderer {
 public:
@@ -51,6 +51,7 @@ private:
     void clearArea(const lv_area_t& area, Color color);
     void clearCoverageArea(const lv_area_t& area);
 
+    bool owns_outline_caches_       = false;
     lv_obj_t* canvas_               = nullptr;
     lv_draw_buf_t* draw_buffer_     = nullptr;
     // One byte per pixel stores 0..16 face-shell coverage.

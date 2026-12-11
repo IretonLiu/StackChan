@@ -57,4 +57,13 @@ inline uint16_t compositeMaskedOccluderRgb565(Color face_color, float opacity, u
     return sourceOverRgb565(face_color, opacity, destination);
 }
 
+inline uint16_t compositeMaskedCoverageRgb565(Color face_color, uint16_t packed_face, float opacity,
+                                              uint8_t path_coverage, uint8_t shell_coverage, uint16_t destination)
+{
+    const uint8_t edge = std::min(path_coverage, shell_coverage);
+    if (edge == 0) return destination;
+    if (edge == 16 && opacity >= 1.0f) return packed_face;
+    return compositeMaskedOccluderRgb565(face_color, edge == 16 ? opacity : opacity * edge / 16.0f, destination);
+}
+
 }  // namespace pet::face

@@ -88,11 +88,17 @@ PetFaceBehaviourOutput PetFaceBehaviourController::handle(PetFaceInput input, ui
 PetFaceBehaviourOutput PetFaceBehaviourController::handleLocal(PetFaceInput input, uint32_t now_ms,
                                                                 uint8_t current_brightness)
 {
+    // A noisy head sensor or the settling servo can emit presses, releases,
+    // swipes or shakes while the pet is sleeping. Only an explicit screen tap
+    // or wake phrase can wake it locally; consume the other events harmlessly.
+    if (state_ == PetFaceBehaviourState::Sleepy) {
+        if (input != PetFaceInput::ScreenTap && input != PetFaceInput::WakeWord) return {};
+        last_interaction_ms_ = now_ms;
+        return beginWake(now_ms, input);
+    }
     // Every direct control interaction postpones drowsiness, even where it
     // does not select an expression itself.
     last_interaction_ms_ = now_ms;
-
-    if (state_ == PetFaceBehaviourState::Sleepy) return beginWake(now_ms, input);
     if (state_ == PetFaceBehaviourState::Waking) {
         if (input == PetFaceInput::HeadStroke) pending_happy_ = true;
         if (input == PetFaceInput::HeadRelease && pending_happy_) pending_happy_release_ = true;
@@ -195,6 +201,15 @@ PetExpressionPolicyResult PetFaceBehaviourController::requestRest(uint32_t now_m
     return PetExpressionPolicyResult::Allowed;
 }
 
+PetExpressionPolicyResult PetFaceBehaviourController::requestWake(uint32_t now_ms, PetFaceBehaviourOutput& output)
+{
+    output = {};
+    if (state_ != PetFaceBehaviourState::Sleepy) return PetExpressionPolicyResult::Busy;
+    last_interaction_ms_ = now_ms;
+    output = beginWake(now_ms, PetFaceInput::WakeWord);
+    return PetExpressionPolicyResult::Allowed;
+}
+
 void PetFaceBehaviourController::cancelServerExpression()
 {
     server_expression_active_ = false;
@@ -209,11 +224,9 @@ PetFaceBehaviourOutput PetFaceBehaviourController::advance(uint32_t now_ms, uint
     // release. Presence without microphone ownership is not a session.
     if (audio_session_active || audio_session_was_active_) last_interaction_ms_ = now_ms;
     audio_session_was_active_ = audio_session_active;
-    // A session should normally start through WakeWord, which already wakes
-    // the pet. Recover safely if capture nevertheless begins while sleepy.
-    PetFaceBehaviourOutput output = audio_session_active && state_ == PetFaceBehaviourState::Sleepy
-                                        ? beginWake(now_ms, PetFaceInput::WakeWord)
-                                        : advanceLocal(now_ms, current_brightness);
+    // Audio ownership or its release is not itself a wake event. A real wake
+    // phrase is handled explicitly before capture starts.
+    PetFaceBehaviourOutput output = advanceLocal(now_ms, current_brightness);
     if (server_expression_active_) {
         if (output.animation != PetFaceAnimationCommand::None) {
             // Local sleep and other behavior transitions have priority.
@@ -284,7 +297,9 @@ PetFaceBehaviourOutput PetFaceBehaviourController::beginSleep(uint32_t now_ms, u
     saved_brightness_ = current_brightness;
     PetFaceBehaviourOutput output = animation(PetFaceAnimationCommand::SleepTimeout);
     output.brightness_changed = true;
-    output.brightness = static_cast<uint8_t>(saved_brightness_ / 2u);
+    // Keep the face faintly visible, without ever brightening a dark display.
+    output.brightness = saved_brightness_ == 0 ? 0 :
+                        static_cast<uint8_t>(saved_brightness_ < 5 ? 1 : saved_brightness_ / 5u);
     brightness_overridden_ = true;
     commandServo(output, kHomeYaw, kSleepPitch, kSleepSpeed);
     servo_sleep_release_pending_ = true;

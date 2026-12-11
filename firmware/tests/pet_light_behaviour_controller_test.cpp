@@ -77,13 +77,35 @@ void testSleepPulseSurvivesServoReleaseAndWakeClearsIt()
     lights.notifyBehaviourCommand(PetFaceAnimationCommand::SleepTimeout, 100);
 
     const auto asleep = lights.advance(200, false, false, 0);
-    assert(asleep.changed);
-    assert(channel(asleep.left_rgb, 16) > 0 && channel(asleep.left_rgb, 0) > channel(asleep.left_rgb, 8));
+    assert(asleep.changed && asleep.left_rgb == 0 && asleep.right_rgb == 0);
+    assert(!lights.advance(400, false, false, 0).changed);
+    // Recording indication always wins if microphone ownership occurs while
+    // sleeping, and darkness is restored when it ends.
+    const auto recording = lights.advance(401, false, false, 0, true);
+    assert(recording.changed && recording.left_rgb == 0xC00000 && recording.right_rgb == 0xC00000);
+    const auto dark_again = lights.advance(402, false, false, 0, false);
+    assert(dark_again.changed && dark_again.left_rgb == 0 && dark_again.right_rgb == 0);
 
     lights.notifyBehaviourCommand(PetFaceAnimationCommand::Wake, 1000);
     const auto waking = lights.advance(1100, true, false, 0);
     assert(waking.changed);
     assert(channel(waking.left_rgb, 8) > channel(waking.left_rgb, 16));
+}
+
+void testDecorativeLightsAreDimmedButRecordingRemainsVisible()
+{
+    PetLightBehaviourController lights;
+    lights.initialize(0);
+    const auto armed = lights.advance(0, true, false, 0);
+    assert(armed.changed && armed.left_rgb == 0x001D1E);  // 15% cyan
+    const auto moving = lights.advance(100, true, true, 100);
+    assert(moving.changed);
+    assert(channel(moving.left_rgb, 8) <= 38 && channel(moving.left_rgb, 0) <= 38);
+    lights.notifyBehaviourCommand(PetFaceAnimationCommand::HeadStroke, 200);
+    const auto happy = lights.advance(200, true, false, 0);
+    assert(happy.changed && channel(happy.left_rgb, 16) <= 38);
+    const auto recording = lights.advance(201, true, false, 0, true);
+    assert(recording.changed && recording.left_rgb == 0xC00000 && recording.right_rgb == 0xC00000);
 }
 
 void testSessionIndicatorOverridesAndRestoresLights()
@@ -117,6 +139,7 @@ int main()
     testYawMotionBrightensTheMatchingSide();
     testHappyAndStartledOverridesWinOverMotion();
     testSleepPulseSurvivesServoReleaseAndWakeClearsIt();
+    testDecorativeLightsAreDimmedButRecordingRemainsVisible();
     testSessionIndicatorOverridesAndRestoresLights();
     testUnchangedFramesAreNotRepublished();
     return 0;

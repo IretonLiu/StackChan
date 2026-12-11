@@ -6,9 +6,13 @@
 #include "pet_hardware.h"
 #include <pet/behaviour/pet_command_bridge.h>
 #include <pet/behaviour/pet_listening_cue.h>
+#include <pet/behaviour/pet_reported_state.h>
+#include <pet/audio/pet_speech_gate.h>
+#include <pet/audio/pet_speech_buffer_policy.h>
 #include <pet/protocol/pet_intent_json.h>
 #include <cJSON.h>
 #include <esp_ae_rate_cvt.h>
+#include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <esp_transport_ws.h>
@@ -27,7 +31,11 @@ constexpr size_t kMaxResampled = 512;
 constexpr size_t kPcmSamples = 960;    // 60 ms at 16 kHz
 constexpr int kNetworkTimeoutMs = 3000;
 constexpr uint32_t kServerWatchdogMs = 15000;
+constexpr uint32_t kSpeechMaxSamples = 24000 * 12;
+using pet::audio::kSpeechChunkSamples;
+using pet::audio::kSpeechPrefillSamples;
 std::atomic_bool s_microphone_active{false};
+std::atomic_bool s_speech_output_fault{false};
 std::array<int16_t, kSourceFrames * 2> source{};
 std::array<int16_t, kMaxResampled * 2> converted{};
 std::array<int16_t, kPcmSamples> pcm{};
@@ -57,13 +65,12 @@ const char* commandStatus(pet::behaviour::PetCommandStatus status)
     return nullptr;
 }
 
-bool sendCommandResult(esp_transport_handle_t ws, const char* id, const char* status, uint32_t version)
+bool sendCommandResult(esp_transport_handle_t ws, const char* id, const char* status)
 {
     char result[160]{};
-    const char* type = version == pet::protocol::kIntentVersion ? pet::protocol::kResultType : "pet.command_result";
     const int size = std::snprintf(result, sizeof(result),
-        "{\"type\":\"%s\",\"version\":%lu,\"id\":\"%s\",\"status\":\"%s\"}", type,
-        static_cast<unsigned long>(version), id, status);
+        "{\"type\":\"%s\",\"version\":%lu,\"id\":\"%s\",\"status\":\"%s\"}", pet::protocol::kResultType,
+        static_cast<unsigned long>(pet::protocol::kIntentVersion), id, status);
     if (size <= 0 || size >= static_cast<int>(sizeof(result))) return false;
     return esp_transport_ws_send_raw(ws, static_cast<ws_transport_opcodes_t>(
         WS_TRANSPORT_OPCODES_TEXT | WS_TRANSPORT_OPCODES_FIN), result, size, kNetworkTimeoutMs) == size;
@@ -92,39 +99,52 @@ bool integerInRange(const cJSON* item, uint32_t minimum, uint32_t maximum, uint3
     return true;
 }
 
-bool parseCommand(const cJSON* message, pet::behaviour::PetCommand& command)
+struct SpeechPlayback {
+    char id[33]{};
+    uint32_t samples = 0;
+    uint32_t received = 0;
+    uint32_t requested_ms = 0;
+    int16_t* prefill = nullptr;
+    size_t prefill_samples = 0;
+    bool ready_sent = false;
+    bool output_enabled = false;
+};
+
+bool sendSpeechStatus(esp_transport_handle_t ws, const char* type, const char* id, const char* status = nullptr)
 {
-    using namespace pet::behaviour;
-    constexpr const char* fields[] = {"type", "version", "id", "command", "args", "ttl_ms"};
-    constexpr const char* arg_fields[] = {"expression", "duration_ms"};
-    if (!exactMembers(message, fields, 6)) return false;
-    const cJSON* version = cJSON_GetObjectItemCaseSensitive(message, "version");
-    const cJSON* id = cJSON_GetObjectItemCaseSensitive(message, "id");
-    const cJSON* name = cJSON_GetObjectItemCaseSensitive(message, "command");
-    const cJSON* args = cJSON_GetObjectItemCaseSensitive(message, "args");
-    uint32_t value = 0;
-    if (!integerInRange(version, 1, 1, value) || !cJSON_IsString(id) || !cJSON_IsString(name) ||
-        std::strcmp(name->valuestring, "express") != 0 || !exactMembers(args, arg_fields, 2) ||
-        !integerInRange(cJSON_GetObjectItemCaseSensitive(message, "ttl_ms"), 1, 5000, command.ttl_ms)) return false;
-    const size_t len = std::strlen(id->valuestring);
-    if (len == 0 || len >= sizeof(command.id)) return false;
-    for (size_t i = 0; i < len; ++i) {
-        const char c = id->valuestring[i];
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    char result[160]{};
+    const int size = status
+        ? std::snprintf(result, sizeof(result), "{\"type\":\"%s\",\"id\":\"%s\",\"status\":\"%s\"}", type, id, status)
+        : std::snprintf(result, sizeof(result), "{\"type\":\"%s\",\"id\":\"%s\"}", type, id);
+    return size > 0 && size < static_cast<int>(sizeof(result)) &&
+           esp_transport_ws_send_raw(ws, static_cast<ws_transport_opcodes_t>(
+               WS_TRANSPORT_OPCODES_TEXT | WS_TRANSPORT_OPCODES_FIN), result, size, kNetworkTimeoutMs) == size;
+}
+
+void resetSpeech(SpeechPlayback& speech)
+{
+    const bool output_released = !speech.output_enabled || PetHardware::setAudioOutputEnabled(false);
+    heap_caps_free(speech.prefill);
+    speech = {};
+    if (!output_released) s_speech_output_fault.store(true, std::memory_order_release);
+    if (!s_speech_output_fault.load(std::memory_order_acquire)) {
+        pet::audio::petSpeechGate.release();
+    } else {
+        // Never re-open the microphone while a failed speaker close may still
+        // own the codec. A restart is required to recover this hardware fault.
+        ESP_LOGE(kTag, "Speech output could not be released; microphone remains disabled");
     }
-    std::memcpy(command.id, id->valuestring, len + 1);
-    const cJSON* expression = cJSON_GetObjectItemCaseSensitive(args, "expression");
-    if (!cJSON_IsString(expression) ||
-        !integerInRange(cJSON_GetObjectItemCaseSensitive(args, "duration_ms"),
-                        kMinExpressionDurationMs, kMaxExpressionDurationMs, command.request.duration_ms)) return false;
-    for (const auto candidate : pet::protocol::kExpressions) {
-        if (std::strcmp(expression->valuestring, expressionGoalId(candidate)) == 0) {
-            command.request.expression = candidate;
-            command.received_ms = millis();
-            return true;
-        }
+}
+
+bool validSpeechId(const char* id)
+{
+    if (id == nullptr) return false;
+    size_t size = 0;
+    for (; id[size] != '\0'; ++size) {
+        if (size >= 32 || !((id[size] >= '0' && id[size] <= '9') || (id[size] >= 'a' && id[size] <= 'f')))
+            return false;
     }
-    return false;
+    return size != 0;
 }
 
 struct CommandHistory {
@@ -133,23 +153,84 @@ struct CommandHistory {
     bool duplicate(const char* id)
     {
         for (const auto& previous : ids) if (std::strcmp(previous.data(), id) == 0) return true;
-        std::strcpy(ids[next].data(), id);  // id was bounded by parseCommand.
+        std::strcpy(ids[next].data(), id);  // id was bounded by parseIntent.
         next = (next + 1) % ids.size();
         return false;
     }
 };
 
+bool sendStateUpdate(esp_transport_handle_t ws, pet::behaviour::PetStateSync& sync)
+{
+    using namespace pet::behaviour;
+    const auto state = petReportedState.load(std::memory_order_acquire);
+    if (!sync.needsSend(state)) return true;
+    const char* name = reportedStateName(state);
+    if (name == nullptr) return false;
+    char payload[96]{};
+    const int size = std::snprintf(payload, sizeof(payload),
+                                   "{\"type\":\"pet.state\",\"version\":1,\"state\":\"%s\"}", name);
+    if (size <= 0 || size >= static_cast<int>(sizeof(payload)) ||
+        esp_transport_ws_send_raw(ws, static_cast<ws_transport_opcodes_t>(
+            WS_TRANSPORT_OPCODES_TEXT | WS_TRANSPORT_OPCODES_FIN), payload, size, kNetworkTimeoutMs) != size)
+        return false;
+    sync.sent(state);
+    return true;
+}
+
 enum class Incoming { Continue, Closed, Error };
-Incoming receiveMessage(esp_transport_handle_t ws, uint32_t& last_server_ms, CommandHistory& history, uint32_t version)
+Incoming receiveMessage(esp_transport_handle_t ws, uint32_t& last_server_ms, CommandHistory& history,
+                        pet::behaviour::PetStateSync& state_sync, SpeechPlayback& speech,
+                        std::atomic_bool* audio_requested)
 {
     char payload[1024]{};
-    const int count = esp_transport_read(ws, payload, sizeof(payload) - 1, 1000);
+    int count = esp_transport_read(ws, payload, sizeof(payload) - 1, 1000);
     if (count < 0) return Incoming::Error;
     if (count == 0) return Incoming::Continue;  // WebSocket ping/pong or timeout.
-    if (esp_transport_ws_get_read_opcode(ws) != WS_TRANSPORT_OPCODES_TEXT ||
-        !esp_transport_ws_get_fin_flag(ws) || esp_transport_ws_get_read_payload_len(ws) != count) {
-        return Incoming::Error;
+    const int frame_size = esp_transport_ws_get_read_payload_len(ws);
+    if (!esp_transport_ws_get_fin_flag(ws) || frame_size <= 0 || frame_size >= static_cast<int>(sizeof(payload)) ||
+        count > frame_size) return Incoming::Error;
+    const auto opcode = esp_transport_ws_get_read_opcode(ws);
+    // TLS/TCP can split even a small WebSocket frame across reads. Assemble
+    // only this bounded frame; never wait indefinitely or accept fragmentation.
+    while (count < frame_size) {
+        const int part = esp_transport_read(ws, payload + count, frame_size - count, 1000);
+        if (part <= 0 || part > frame_size - count) return Incoming::Error;
+        count += part;
     }
+    if (opcode == WS_TRANSPORT_OPCODES_BINARY) {
+        if (audio_requested == nullptr || !speech.ready_sent || count <= 0 || count % 2 != 0)
+            return Incoming::Error;
+        const size_t samples = static_cast<size_t>(count / 2);
+        if (!pet::audio::validSpeechChunk(speech.samples, speech.received, samples)) return Incoming::Error;
+        if (!speech.output_enabled) {
+            if (speech.prefill == nullptr || speech.prefill_samples + samples > kSpeechPrefillSamples)
+                return Incoming::Error;
+            if (speech.prefill_samples == 0 && !pet::audio::petSpeechGate.beginPlayback()) return Incoming::Error;
+            std::memcpy(speech.prefill + speech.prefill_samples, payload, count);
+            speech.prefill_samples += samples;
+            speech.received += static_cast<uint32_t>(samples);
+            if (pet::audio::speechPrefillReady(speech.prefill_samples, speech.received, speech.samples)) {
+                if (!PetHardware::setAudioOutputEnabled(true)) return Incoming::Error;
+                speech.output_enabled = true;
+                for (size_t offset = 0; offset < speech.prefill_samples; offset += kSpeechChunkSamples) {
+                    const size_t remaining = speech.prefill_samples - offset;
+                    const size_t chunk = remaining < kSpeechChunkSamples ? remaining : kSpeechChunkSamples;
+                    if (!PetHardware::writeAudioSamples(speech.prefill + offset, chunk)) return Incoming::Error;
+                }
+                heap_caps_free(speech.prefill);
+                speech.prefill = nullptr;
+                speech.prefill_samples = 0;
+            }
+        } else {
+            std::array<int16_t, kSpeechChunkSamples> output{};
+            std::memcpy(output.data(), payload, count);
+            if (!PetHardware::writeAudioSamples(output.data(), samples)) return Incoming::Error;
+            speech.received += static_cast<uint32_t>(samples);
+        }
+        last_server_ms = millis();
+        return Incoming::Continue;
+    }
+    if (opcode != WS_TRANSPORT_OPCODES_TEXT) return Incoming::Error;
     // Reject embedded NULs, including escaped NULs which cJSON would otherwise
     // truncate inside string values before validation.
     if (std::memchr(payload, '\0', count) != nullptr || std::strstr(payload, "\\u0000") != nullptr)
@@ -169,10 +250,19 @@ Incoming receiveMessage(esp_transport_handle_t ws, uint32_t& last_server_ms, Com
                    std::strcmp(type->valuestring, "turn.empty") == 0) {
             result = Incoming::Continue;
             last_server_ms = millis();
-        } else if (version == pet::protocol::kIntentVersion && std::strcmp(type->valuestring, "turn.processing") == 0) {
+        } else if (std::strcmp(type->valuestring, "turn.processing") == 0) {
             constexpr const char* fields[] = {"type"};
             if (exactMembers(message, fields, 1)) {
                 pet::behaviour::petProcessingCuePending.store(true, std::memory_order_release);
+                result = Incoming::Continue;
+                last_server_ms = millis();
+            }
+        } else if (std::strcmp(type->valuestring, "state.request") == 0) {
+            constexpr const char* fields[] = {"type", "version"};
+            uint32_t state_version = 0;
+            if (exactMembers(message, fields, 2) &&
+                integerInRange(cJSON_GetObjectItemCaseSensitive(message, "version"), 1, 1, state_version)) {
+                state_sync.requestSnapshot();
                 result = Incoming::Continue;
                 last_server_ms = millis();
             }
@@ -180,39 +270,81 @@ Incoming receiveMessage(esp_transport_handle_t ws, uint32_t& last_server_ms, Com
             ESP_LOGW(kTag, "Server dropped a speech turn due to overload");
             result = Incoming::Continue;
             last_server_ms = millis();
-        } else if ((version == 1 && std::strcmp(type->valuestring, "pet.command") == 0) ||
-                   (version == pet::protocol::kIntentVersion && std::strcmp(type->valuestring, pet::protocol::kIntentType) == 0)) {
+        } else if (std::strcmp(type->valuestring, "speech.prepare") == 0) {
+            constexpr const char* fields[] = {"type", "id", "samples", "sample_rate"};
+            const cJSON* id = cJSON_GetObjectItemCaseSensitive(message, "id");
+            uint32_t samples = 0, sample_rate = 0;
+            if (audio_requested != nullptr && speech.samples == 0 && exactMembers(message, fields, 4) &&
+                cJSON_IsString(id) && validSpeechId(id->valuestring) &&
+                integerInRange(cJSON_GetObjectItemCaseSensitive(message, "samples"), 1, kSpeechMaxSamples, samples) &&
+                integerInRange(cJSON_GetObjectItemCaseSensitive(message, "sample_rate"), 24000, 24000, sample_rate)) {
+                if (!pet::audio::petSpeechGate.request()) {
+                    result = sendSpeechStatus(ws, "speech.done", id->valuestring, "busy") ? Incoming::Continue : Incoming::Error;
+                } else {
+                    speech.prefill = static_cast<int16_t*>(heap_caps_malloc(
+                        kSpeechPrefillSamples * sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+                    if (speech.prefill == nullptr) {
+                        pet::audio::petSpeechGate.release();
+                        result = sendSpeechStatus(ws, "speech.done", id->valuestring, "busy") ? Incoming::Continue : Incoming::Error;
+                    } else {
+                        std::strcpy(speech.id, id->valuestring);
+                        speech.samples = samples;
+                        speech.requested_ms = millis();
+                        result = Incoming::Continue;
+                    }
+                }
+                last_server_ms = millis();
+            }
+        } else if (std::strcmp(type->valuestring, "speech.end") == 0) {
+            constexpr const char* fields[] = {"type", "id"};
+            const cJSON* id = cJSON_GetObjectItemCaseSensitive(message, "id");
+            if (audio_requested != nullptr && exactMembers(message, fields, 2) && cJSON_IsString(id) &&
+                validSpeechId(id->valuestring) && std::strcmp(id->valuestring, speech.id) == 0 &&
+                speech.ready_sent && speech.output_enabled && speech.received == speech.samples) {
+                if (!PetHardware::setAudioOutputEnabled(false)) return Incoming::Error;
+                speech.output_enabled = false;
+                if (pet::audio::petSpeechGate.resumeCapture() && sendSpeechStatus(ws, "speech.done", speech.id, "completed")) {
+                    speech = {};
+                    audio_requested->store(true, std::memory_order_release);
+                    result = Incoming::Continue;
+                    last_server_ms = millis();
+                }
+            }
+        } else if (std::strcmp(type->valuestring, "speech.cancel") == 0) {
+            constexpr const char* fields[] = {"type", "id"};
+            const cJSON* id = cJSON_GetObjectItemCaseSensitive(message, "id");
+            if (audio_requested != nullptr && exactMembers(message, fields, 2) && cJSON_IsString(id) &&
+                validSpeechId(id->valuestring) && std::strcmp(id->valuestring, speech.id) == 0) {
+                resetSpeech(speech);
+                result = Incoming::Continue;
+                last_server_ms = millis();
+            }
+        } else if (std::strcmp(type->valuestring, pet::protocol::kIntentType) == 0) {
             pet::behaviour::PetCommand command;
-            const auto parsed = version == 1
-                ? (parseCommand(message, command) ? pet::protocol::IntentParse::Expression : pet::protocol::IntentParse::Invalid)
-                : pet::protocol::parseIntent(message, command, millis());
+            const auto parsed = pet::protocol::parseIntent(message, command, millis());
             if (parsed != pet::protocol::IntentParse::Invalid) {
                 if (history.duplicate(command.id)) {
-                    result = sendCommandResult(ws, command.id, "duplicate", version) ? Incoming::Continue : Incoming::Error;
+                    result = sendCommandResult(ws, command.id, "duplicate") ? Incoming::Continue : Incoming::Error;
                 } else if (parsed == pet::protocol::IntentParse::Unsupported) {
-                    result = sendCommandResult(ws, command.id, "unsupported", version) ? Incoming::Continue : Incoming::Error;
+                    result = sendCommandResult(ws, command.id, "unsupported") ? Incoming::Continue : Incoming::Error;
                 } else {
                     const auto queued = pet::behaviour::petCommandBridge.submit(command);
                     if (queued == pet::behaviour::PetExpressionSubmitResult::Queued) {
                         result = Incoming::Continue;
                     } else {
                         const char* status = queued == pet::behaviour::PetExpressionSubmitResult::Busy ? "busy" : "invalid";
-                        result = sendCommandResult(ws, command.id, status, version) ? Incoming::Continue : Incoming::Error;
+                        result = sendCommandResult(ws, command.id, status) ? Incoming::Continue : Incoming::Error;
                     }
                 }
                 last_server_ms = millis();
             }
-        } else if (version == 1 && std::strcmp(type->valuestring, "pet.reaction") == 0) {
-            // Reaction routing is not implemented yet; no spoken reply.
-            ESP_LOGI(kTag, "Server reaction received (not yet applied)");
-            result = Incoming::Continue;
-            last_server_ms = millis();
         }
     }
     cJSON_Delete(message);
     return result;
 }
-bool runPocAudioSession(esp_transport_handle_t ws, const std::atomic_bool& stop_requested, CommandHistory& history, uint32_t version)
+bool runPocAudioSession(esp_transport_handle_t ws, const std::atomic_bool& stop_requested, CommandHistory& history,
+                        pet::behaviour::PetStateSync& state_sync, SpeechPlayback& speech)
 {
     if (PetHardware::audioInputSampleRate() != 24000 || PetHardware::audioInputChannels() != 2 ||
         !PetHardware::audioInputHasReference()) {
@@ -246,6 +378,8 @@ bool runPocAudioSession(esp_transport_handle_t ws, const std::atomic_bool& stop_
         return false;
     }
     s_microphone_active.store(true, std::memory_order_release);
+    if (pet::audio::petSpeechGate.state() == pet::audio::SpeechGateState::Resuming)
+        pet::audio::petSpeechGate.release();
     bool success = true;
     size_t buffered = 0;
     uint32_t last_server_ms = millis();
@@ -260,14 +394,17 @@ bool runPocAudioSession(esp_transport_handle_t ws, const std::atomic_bool& stop_
         pet::behaviour::PetCommandResult command_result;
         if (pet::behaviour::petCommandBridge.takeResult(command_result)) {
             const char* status = commandStatus(command_result.status);
-            if (status == nullptr || !sendCommandResult(ws, command_result.id, status, version)) {
+            if (status == nullptr || !sendCommandResult(ws, command_result.id, status)) {
                 ESP_LOGE(kTag, "command result send failed"); success = false; break;
             }
+        }
+        if (!sendStateUpdate(ws, state_sync)) {
+            ESP_LOGE(kTag, "controller state send failed"); success = false; break;
         }
         const int ready = esp_transport_poll_read(ws, 0);
         if (ready < 0) { success = false; break; }
         if (ready > 0) {
-            const Incoming incoming = receiveMessage(ws, last_server_ms, history, version);
+            const Incoming incoming = receiveMessage(ws, last_server_ms, history, state_sync, speech, nullptr);
             if (incoming == Incoming::Closed) {
                 ESP_LOGI(kTag, "Server ended audio stream");
                 server_ended_stream = true;
@@ -325,18 +462,23 @@ finished:
 }  // namespace
 
 bool runPocPresence(esp_transport_handle_t ws, const std::atomic_bool& stop_requested,
-                    std::atomic_bool& audio_requested, uint32_t version)
+                    std::atomic_bool& audio_requested)
 {
     if (!pet::behaviour::petCommandBridge.startSession()) {
         ESP_LOGE(kTag, "command bridge busy");
         return false;
     }
     CommandHistory history;
+    pet::behaviour::PetStateSync state_sync;
+    SpeechPlayback speech;
     uint32_t last_server_ms = millis();
     bool success = true;
     while (!stop_requested.load(std::memory_order_acquire)) {
         if (audio_requested.load(std::memory_order_acquire)) {
-            success = runPocAudioSession(ws, stop_requested, history, version);
+            // Give the speaker and room echo a brief tail before opening the mic.
+            if (pet::audio::petSpeechGate.state() == pet::audio::SpeechGateState::Resuming)
+                vTaskDelay(pdMS_TO_TICKS(250));
+            success = runPocAudioSession(ws, stop_requested, history, state_sync, speech);
             audio_requested.store(false, std::memory_order_release);
             last_server_ms = millis();
             if (!success) break;
@@ -350,18 +492,31 @@ bool runPocPresence(esp_transport_handle_t ws, const std::atomic_bool& stop_requ
         pet::behaviour::PetCommandResult command_result;
         if (pet::behaviour::petCommandBridge.takeResult(command_result)) {
             const char* status = commandStatus(command_result.status);
-            if (status == nullptr || !sendCommandResult(ws, command_result.id, status, version)) {
+            if (status == nullptr || !sendCommandResult(ws, command_result.id, status)) {
                 ESP_LOGE(kTag, "command result send failed"); success = false; break;
+            }
+        }
+        if (!sendStateUpdate(ws, state_sync)) {
+            ESP_LOGE(kTag, "controller state send failed"); success = false; break;
+        }
+        if (speech.samples != 0 && !speech.ready_sent) {
+            if (pet::audio::petSpeechGate.state() == pet::audio::SpeechGateState::Ready) {
+                if (!sendSpeechStatus(ws, "speech.ready", speech.id)) { success = false; break; }
+                speech.ready_sent = true;
+            } else if (static_cast<uint32_t>(millis() - speech.requested_ms) >= 5000) {
+                if (!sendSpeechStatus(ws, "speech.done", speech.id, "busy")) { success = false; break; }
+                resetSpeech(speech);
             }
         }
         const int ready = esp_transport_poll_read(ws, 100);
         if (ready < 0) { success = false; break; }
-        if (ready > 0 && receiveMessage(ws, last_server_ms, history, version) != Incoming::Continue) {
+        if (ready > 0 && receiveMessage(ws, last_server_ms, history, state_sync, speech, &audio_requested) != Incoming::Continue) {
             ESP_LOGE(kTag, "invalid presence message or disconnect");
             success = false;
             break;
         }
     }
+    resetSpeech(speech);
     for (unsigned attempt = 0; attempt < 100; ++attempt) {
         if (pet::behaviour::petCommandBridge.endSession()) break;
         vTaskDelay(1);
@@ -376,7 +531,7 @@ bool pocAudioSessionActive()
 }  // namespace pet::hardware
 #else
 namespace pet::hardware {
-bool runPocPresence(esp_transport_handle_t, const std::atomic_bool&, std::atomic_bool&, uint32_t) { return false; }
+bool runPocPresence(esp_transport_handle_t, const std::atomic_bool&, std::atomic_bool&) { return false; }
 bool pocAudioSessionActive() { return false; }
 }
 #endif

@@ -239,9 +239,11 @@ bool PetHardware::readAudioSamples(int16_t* samples, size_t sample_count)
     return Board::GetInstance().GetAudioCodec()->InputData(samples, sample_count);
 }
 
-void PetHardware::setAudioOutputEnabled(bool enabled)
+bool PetHardware::setAudioOutputEnabled(bool enabled)
 {
-    Board::GetInstance().GetAudioCodec()->EnableOutput(enabled);
+    auto* codec = Board::GetInstance().GetAudioCodec();
+    codec->EnableOutput(enabled);
+    return codec->output_enabled() == enabled;
 }
 
 bool PetHardware::writeAudioSamples(const int16_t* samples, size_t sample_count)

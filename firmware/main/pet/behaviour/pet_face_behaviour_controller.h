@@ -85,6 +85,9 @@ public:
     [[nodiscard]] bool processingCueActive() const { return server_expression_active_ && processing_cue_active_; }
     [[nodiscard]] PetExpressionPolicyResult requestRest(uint32_t now_ms, uint8_t current_brightness,
                                                          bool audio_session_active, PetFaceBehaviourOutput& output);
+    // An explicit server waking intent can wake a resting pet; presence and
+    // heartbeats alone must never do so.
+    [[nodiscard]] PetExpressionPolicyResult requestWake(uint32_t now_ms, PetFaceBehaviourOutput& output);
     void cancelServerExpression();
     [[nodiscard]] bool serverExpressionActive() const { return server_expression_active_; }
 

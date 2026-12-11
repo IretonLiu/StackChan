@@ -21,8 +21,10 @@ constexpr uint32_t kDimCyan = 0x00545A;
 constexpr uint32_t kHappyPink = 0xFF5C96;
 constexpr uint32_t kAlertYellow = 0xFFD21F;
 constexpr uint32_t kStartledAmber = 0xFF9D00;
-constexpr uint32_t kSleepPurple = 0x9B48D0;
 constexpr uint32_t kSessionRed = 0xC00000;
+// Decorative lighting is intentionally much dimmer; the recording indicator
+// remains unscaled so microphone ownership stays conspicuous.
+constexpr uint8_t kDecorativeBrightnessPercent = 15;
 
 bool elapsed(uint32_t now_ms, uint32_t deadline_ms)
 {
@@ -110,10 +112,8 @@ PetLightOutput PetLightBehaviourController::advance(uint32_t now_ms, bool servo_
             const uint32_t color = scale(kAlertYellow, pulse(now_ms, 420, 35, 100));
             return emit(color, color);
         }
-        case Override::Sleep: {
-            const uint32_t color = scale(kSleepPurple, pulse(now_ms, 2200, 15, 55));
-            return emit(color, color);
-        }
+        case Override::Sleep:
+            return emit(0, 0);
         case Override::Wake: {
             const uint32_t color = scale(kArmedCyan, pulse(now_ms, 600, 35, 100));
             return emit(color, color);
@@ -148,6 +148,10 @@ uint8_t PetLightBehaviourController::pulse(uint32_t now_ms, uint32_t period_ms, 
 
 PetLightOutput PetLightBehaviourController::emit(uint32_t left_rgb, uint32_t right_rgb)
 {
+    if (!session_active_) {
+        left_rgb = scale(left_rgb, kDecorativeBrightnessPercent);
+        right_rgb = scale(right_rgb, kDecorativeBrightnessPercent);
+    }
     PetLightOutput output;
     if (last_output_valid_ && left_rgb == last_left_rgb_ && right_rgb == last_right_rgb_) return output;
     last_left_rgb_ = left_rgb;

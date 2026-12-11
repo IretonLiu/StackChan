@@ -34,7 +34,7 @@
     },
     "corner_roundness": {
       "minimum": 0,
-      "maximum": 0.35
+      "maximum": 0.45
     },
     "corner_cap_tension": {
       "minimum": 0.1,

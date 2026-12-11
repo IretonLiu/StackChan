@@ -34,6 +34,10 @@ QueueHandle_t s_queue = nullptr;
 StaticTask_t s_task_storage{};
 StackType_t s_task_stack[kTaskStackWords]{};
 std::atomic_bool s_playing{false};
+// Set before queuing so a pending start cannot race an exclusive speech handoff.
+std::atomic_bool s_busy{false};
+std::atomic_bool s_paused{false};
+std::atomic_bool s_quiescent{true};
 bool s_started = false;
 
 void playbackTask(void*)
@@ -44,8 +48,10 @@ void playbackTask(void*)
     for (;;) {
         PlayerCommand command{};
         xQueueReceive(s_queue, &command, portMAX_DELAY);
-        if (command.kind != PlayerCommandKind::Play || command.program == nullptr ||
-            !engine.start(*command.program, command.parameters)) {
+        if (s_paused.load(std::memory_order_acquire) || command.kind != PlayerCommandKind::Play ||
+            command.program == nullptr || !engine.start(*command.program, command.parameters)) {
+            s_busy.store(false, std::memory_order_release);
+            if (s_paused.load(std::memory_order_acquire)) s_quiescent.store(true, std::memory_order_release);
             continue;
         }
 
@@ -70,6 +76,8 @@ void playbackTask(void*)
         }
         PetHardware::setAudioOutputEnabled(false);
         s_playing.store(false, std::memory_order_release);
+        s_busy.store(false, std::memory_order_release);
+        if (s_paused.load(std::memory_order_acquire)) s_quiescent.store(true, std::memory_order_release);
     }
 }
 
@@ -90,8 +98,10 @@ bool ensureTask()
 
 bool PetAudioPlayer::play(const SoundProgram& program, const SoundRenderParameters& parameters)
 {
-    if (!PetAudioEngine::validate(program, parameters) || !ensureTask()) return false;
+    if (s_paused.load(std::memory_order_acquire) || !PetAudioEngine::validate(program, parameters) || !ensureTask())
+        return false;
     const PlayerCommand command{PlayerCommandKind::Play, &program, parameters};
+    s_busy.store(true, std::memory_order_release);
     return xQueueOverwrite(s_queue, &command) == pdPASS;
 }
 
@@ -102,9 +112,32 @@ void PetAudioPlayer::stop()
     xQueueOverwrite(s_queue, &command);
 }
 
+void PetAudioPlayer::pause()
+{
+    bool expected = false;
+    if (!s_paused.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) return;
+    if (!s_started) {
+        s_quiescent.store(true, std::memory_order_release);
+        return;
+    }
+    s_quiescent.store(false, std::memory_order_release);
+    const PlayerCommand command{};
+    xQueueOverwrite(s_queue, &command);
+}
+
+void PetAudioPlayer::resume()
+{
+    s_paused.store(false, std::memory_order_release);
+}
+
+bool PetAudioPlayer::quiescent()
+{
+    return s_paused.load(std::memory_order_acquire) && s_quiescent.load(std::memory_order_acquire);
+}
+
 bool PetAudioPlayer::playing()
 {
-    return s_playing.load(std::memory_order_acquire);
+    return s_busy.load(std::memory_order_acquire) || s_playing.load(std::memory_order_acquire);
 }
 
 }  // namespace pet::audio

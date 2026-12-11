@@ -79,7 +79,7 @@ public:
     static bool audioInputHasReference();
     [[nodiscard]] static bool setAudioInputEnabled(bool enabled);
     static bool readAudioSamples(int16_t* samples, size_t sample_count);
-    static void setAudioOutputEnabled(bool enabled);
+    static bool setAudioOutputEnabled(bool enabled);
     static bool writeAudioSamples(const int16_t* samples, size_t sample_count);
 
     class DisplayLock {

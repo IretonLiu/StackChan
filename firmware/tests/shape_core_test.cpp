@@ -140,7 +140,7 @@ void testParameterClamping()
     assert(sample.parameters_were_clamped);
     assert(near(sample.parameters.lean, 0.25f));
     assert(near(sample.parameters.tip_corner.roundness, 0.0f));
-    assert(near(sample.parameters.base_corners.roundness, 0.35f));
+    assert(near(sample.parameters.base_corners.roundness, 0.45f));
     assert(near(sample.parameters.tip_corner.cap_tension, 0.90f));
     assert(near(sample.parameters.left_side.bulge, 0.35f));
     assert(near(sample.parameters.left_side.start, 0.08f));

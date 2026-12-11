@@ -105,7 +105,7 @@ namespace pet::shape {
 inline constexpr std::size_t kMaxRoundedPolygonCorners = 5;
 
 inline constexpr float kMinCornerRoundness = 0.0f;
-inline constexpr float kMaxCornerRoundness = 0.35f;
+inline constexpr float kMaxCornerRoundness = 0.45f;
 inline constexpr float kMinCapTension      = 0.1f;
 inline constexpr float kMaxCapTension      = 0.9f;
 inline constexpr float kMinEdgeBulge       = -0.35f;

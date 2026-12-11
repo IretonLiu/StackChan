@@ -11,7 +11,9 @@
 #include <esp_timer.h>
 #include <pet/audio/pet_audio_player.h>
 #include <pet/audio/pet_audio_programs.h>
+#include <pet/audio/pet_speech_gate.h>
 #include <pet/behaviour/pet_listening_cue.h>
+#include <pet/behaviour/pet_reported_state.h>
 #include <pet/preset/face_preset_registry.h>
 #include <pet/preset/face_preset_renderer.h>
 #include <pet/wake/pet_wake_sound.h>
@@ -25,10 +27,11 @@ using namespace smooth_ui_toolkit::lvgl_cpp;
 namespace {
 constexpr std::string_view kTag               = "ProjectKiwi";
 constexpr uint32_t kStackChanUpdateIntervalMs = 20;
+constexpr uint32_t kSleepFaceUpdateIntervalMs = 200;
 constexpr uint32_t kFaceErrorLogIntervalMs    = 1000;
 constexpr uint32_t kFaceDiagnosticsIntervalMs = 5000;
 constexpr uint32_t kWakeWordCooldownMs        = 800;
-constexpr uint32_t kPetBlue                   = 0x12304A;
+constexpr uint32_t kPetBlue                   = 0x03070B;  // 15% of the normal idle blue
 
 void accumulateMicros(uint32_t elapsed_us, uint32_t& total_us, uint32_t& maximum_us)
 {
@@ -160,6 +163,7 @@ void AppPetBase::onOpen()
     // machine explicitly energizes and homes the head.
     PetHardware::enterSafeIdle(kPetBlue);
     applyBehaviourOutput(_behaviour.initialize(now), now);
+    pet::behaviour::petReportedState.store(pet::behaviour::reportState(_behaviour.state()), std::memory_order_release);
     _lights.initialize(now);
     updateLights(now);
     _screen_tapped.store(false, std::memory_order_release);
@@ -176,7 +180,10 @@ void AppPetBase::onOpen()
     _poc_server_retry_ms            = 0;
     pet::behaviour::petProcessingCuePending.store(false, std::memory_order_release);
 #if !CONFIG_PET_BASELINE_NO_WAKE
-    if (!_wake_word.start()) {
+    if (pet::audio::petSpeechGate.busy()) {
+        _wake_word_resume_ms = now + kWakeWordCooldownMs;
+        mclog::tagWarn(kTag, "WakeNet waiting for speaker ownership to clear");
+    } else if (!_wake_word.start()) {
         mclog::tagError(kTag, "WakeNet service failed to start");
     }
 #else
@@ -241,10 +248,14 @@ void AppPetBase::onRunning()
 
     if (_screen_tapped.exchange(false, std::memory_order_acq_rel)) {
         cancelWaterAnimation();
+        if (_behaviour.state() == pet::behaviour::PetFaceBehaviourState::Sleepy)
+            mclog::tagInfo(kTag, "sleep wake: screen tap");
         applyBehaviourOutput(_behaviour.handle(pet::behaviour::PetFaceInput::ScreenTap, now, brightness), now);
     }
     if (_wake_word.consumeDetected()) {
         cancelWaterAnimation();
+        if (_behaviour.state() == pet::behaviour::PetFaceBehaviourState::Sleepy)
+            mclog::tagInfo(kTag, "sleep wake: wake word");
 #if CONFIG_PET_POC_SERVER
         _poc_server_pending = true;
 #endif
@@ -299,6 +310,7 @@ void AppPetBase::onRunning()
     applyBehaviourOutput(_behaviour.advance(now, brightness, speechSessionActive()), now);
     if (speechSessionActive() || _behaviour.serverExpressionActive() ||
         _behaviour.state() != pet::behaviour::PetFaceBehaviourState::Awake) cancelWaterAnimation();
+    pet::behaviour::petReportedState.store(pet::behaviour::reportState(_behaviour.state()), std::memory_order_release);
     dispatchPendingAudio(now);
     const bool wake_fault = _wake_word.status() == pet::wake::PetWakeWordStatus::Fault;
     if (wake_fault && !_wake_fault_reported) {
@@ -306,7 +318,9 @@ void AppPetBase::onRunning()
     }
     _wake_fault_reported = wake_fault;
 
-    if (_preset != nullptr && now - _last_face_update_ms >= kStackChanUpdateIntervalMs) {
+    const uint32_t face_update_interval = _behaviour.state() == pet::behaviour::PetFaceBehaviourState::Sleepy
+                                              ? kSleepFaceUpdateIntervalMs : kStackChanUpdateIntervalMs;
+    if (_preset != nullptr && now - _last_face_update_ms >= face_update_interval) {
         const uint32_t face_tick_ms = now - _last_face_update_ms;
         const float delta_seconds   = static_cast<float>(face_tick_ms) / 1000.0f;
         _last_face_update_ms        = now;
@@ -448,6 +462,13 @@ pet::behaviour::PetCommandStatus AppPetBase::startExpression(
     using namespace pet::behaviour;
     if (!validExpressionRequest(request)) return PetCommandStatus::Invalid;
     if (_preset == nullptr) return PetCommandStatus::Unsupported;
+    if (request.expression == PetExpression::Waking) {
+        PetFaceBehaviourOutput wake;
+        if (_behaviour.requestWake(now_ms, wake) != PetExpressionPolicyResult::Allowed) return PetCommandStatus::Busy;
+        mclog::tagInfo(kTag, "sleep wake: server waking intent");
+        applyBehaviourOutput(wake, now_ms);
+        return PetCommandStatus::Started;
+    }
     if (_animation_runtime.active_goal != _animation_runtime.default_goal && !_behaviour.processingCueActive())
         return PetCommandStatus::Busy;
     const auto decision = _behaviour.beginServerExpression(request, now_ms, speechSessionActive());
@@ -563,7 +584,7 @@ void AppPetBase::applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutp
     if (const pet::audio::SoundProgram* sound = soundFor(output.animation); sound != nullptr) {
         // I2S microphone ownership is exclusive during a server session;
         // keep local face/servo/LED events, but do not play a competing cue.
-        if (pet::hardware::pocServerSessionActive() || _poc_server_pending) return;
+        if (pet::hardware::pocServerSessionActive() || _poc_server_pending || pet::audio::petSpeechGate.busy()) return;
         // The wake capture task owns the I2S input while listening. Stop it
         // first, then wait for its explicit input handoff before creating a
         // speaker stream. Latest expression sound wins while that happens.
@@ -574,6 +595,22 @@ void AppPetBase::applyBehaviourOutput(const pet::behaviour::PetFaceBehaviourOutp
 
 void AppPetBase::dispatchPendingAudio(uint32_t now_ms)
 {
+    using pet::audio::SpeechGateState;
+    auto& speech = pet::audio::petSpeechGate;
+    if (speech.state() == SpeechGateState::Requested) {
+        // Stop local producers and wait for their asynchronous codec handoff.
+        _wake_word.stop();
+        _pending_sound = nullptr;
+        pet::audio::PetAudioPlayer::pause();
+        _wake_word_resume_ms = now_ms + kWakeWordCooldownMs;
+        if (!_poc_server_pending && !pet::hardware::pocServerSessionActive() &&
+            !pet::hardware::pocAudioSessionActive() && !_wake_word.inputActive() &&
+            !pet::wake::PetWakeSound::playing() && pet::audio::PetAudioPlayer::quiescent())
+            static_cast<void>(speech.ready());
+        return;
+    }
+    if (speech.busy()) return;
+    pet::audio::PetAudioPlayer::resume();
     if (_wake_word.inputActive()) return;
 
     if (_wake_ack_pending) {
@@ -624,6 +661,7 @@ void AppPetBase::updateLights(uint32_t now_ms)
 
 void AppPetBase::onClose()
 {
+    pet::behaviour::petReportedState.store(pet::behaviour::PetReportedState::Unknown, std::memory_order_release);
     mclog::tagInfo(kTag, "close Project Kiwi app");
     _accept_expressions.store(false, std::memory_order_release);
     pet::behaviour::petProcessingCuePending.store(false, std::memory_order_release);

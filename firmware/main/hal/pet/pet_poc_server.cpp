@@ -82,9 +82,9 @@ void handshakeTask(void*)
                                                 (c >= '0' && c <= '9') || c == '_' || c == '.' ||
                                                 c == '+' || c == '-';
                             }
-                            char hello[192]{};
+                            char hello[256]{};
                             const int hello_size = valid_version ? std::snprintf(hello, sizeof(hello),
-                                "{\"type\":\"pet.hello\",\"fw_version\":\"%s\",\"protocol_versions\":[%lu,1],\"caps\":[\"express\",\"rest\",\"processing_cue\",\"express_sad_angry\"]}",
+                                "{\"type\":\"pet.hello\",\"fw_version\":\"%s\",\"protocol_versions\":[%lu],\"caps\":[\"express\",\"rest\",\"processing_cue\",\"express_sad_angry\",\"state_v1\",\"wake_v1\",\"speech_v1\"]}",
                                 version, static_cast<unsigned long>(pet::protocol::kIntentVersion)) : -1;
                             if (hello_size <= 0 || hello_size >= static_cast<int>(sizeof(hello)) ||
                                 esp_transport_ws_send_raw(ws, static_cast<ws_transport_opcodes_t>(
@@ -104,12 +104,10 @@ void handshakeTask(void*)
                                                       cJSON_IsString(ready_type) &&
                                                       std::strcmp(ready_type->valuestring, "hello.ready") == 0 &&
                                                       cJSON_IsNumber(ready_version) &&
-                                                      (ready_version->valuedouble == 1 ||
-                                                       ready_version->valuedouble == pet::protocol::kIntentVersion);
-                                const uint32_t selected_version = accepted ? static_cast<uint32_t>(ready_version->valueint) : 0;
+                                                      ready_version->valuedouble == pet::protocol::kIntentVersion;
                                 cJSON_Delete(ready);
                                 if (!accepted) ESP_LOGE(kTag, "Presence negotiation rejected");
-                                else if (!pet::hardware::runPocPresence(ws, s_stop_requested, s_capture_audio, selected_version))
+                                else if (!pet::hardware::runPocPresence(ws, s_stop_requested, s_capture_audio))
                                     ESP_LOGE(kTag, "Presence connection failed");
                             }
                         }

@@ -1,6 +1,7 @@
 #include <pet/face/face_pixel_compositor.h>
 
 #include <cassert>
+#include <initializer_list>
 
 int main()
 {
@@ -28,5 +29,18 @@ int main()
     const uint16_t faded = compositeMaskedOccluderRgb565(shell, 0.5f, eye_pixel);
     assert(faded != eye_pixel);
     assert(faded != packRgb565(shell));
+
+    // Optimized opaque interiors must be identical to the original coverage
+    // composition, including partial edges and authored waking fades.
+    for (uint8_t path = 0; path <= 16; ++path) {
+        for (uint8_t mask = 0; mask <= 16; ++mask) {
+            for (float opacity : {0.0f, 0.25f, 0.5f, 0.999f, 1.0f}) {
+                const uint8_t edge = std::min(path, mask);
+                const uint16_t expected = compositeMaskedOccluderRgb565(
+                    shell, edge == 16 ? opacity : opacity * edge / 16.0f, eye_pixel);
+                assert(compositeMaskedCoverageRgb565(shell, packRgb565(shell), opacity, path, mask, eye_pixel) == expected);
+            }
+        }
+    }
     return 0;
 }

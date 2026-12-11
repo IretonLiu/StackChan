@@ -1,6 +1,8 @@
 # Supervised Pet Server Provisioning — implementation design
 
-Status: design and security assessment; no device credentials should be sent over the existing BLE configuration characteristic yet.
+Status: historical design and security assessment; see `kiwi-architecture-review.md`
+for current implementation. No device credentials should be sent over the existing
+BLE configuration characteristic yet.
 
 ## Existing code and constraints
 
@@ -10,7 +12,7 @@ Status: design and security assessment; no device credentials should be sent ove
 - The weak `secret_logic` implementation returns a constant handshake token. That default is not proof of device identity or authorization. Do not use it to protect pet bearer tokens.
 - Minimal Pet Base currently excludes `hal_ble.cpp`, the existing setup app, and the network utilities. Its `StackChanBoard::StartNetwork()` intentionally does nothing. Enabling the old assistant runtime to get provisioning would also bring in unrelated behavior; instead extract the necessary capabilities behind Pet Base interfaces.
 - The current board build has neither NVS encryption nor flash encryption enabled. NVS alone is not a hardware-protected secret store. Production credential-at-rest protection requires a separately reviewed provisioning/flash-encryption plan; enabling eFuses is irreversible and is not part of this change.
-- The new `kiwi-server` `/v1/pet` endpoint accepts bearer tokens and has an operator-only bootstrap CLI. It does not yet have mobile users, household authorization, or a pairing API. Do not expose the legacy XiaoZhi endpoint.
+- The `kiwi-server` `/v1/pet` endpoint accepts bearer tokens and has an operator-only bootstrap CLI. Experimental accounts, household authorization and a pairing API exist, but secure physical-device provisioning is not complete. The old XiaoZhi endpoint has been removed.
 
 ## Decision: local PoC bootstrap (2026-11)
 

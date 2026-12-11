@@ -15,6 +15,11 @@ class PetAudioPlayer {
 public:
     static bool play(const SoundProgram& program, const SoundRenderParameters& parameters = {});
     static void stop();
+    // Reserve the speaker for another owner and asynchronously stop local
+    // playback. Wait for quiescent() before enabling the other output path.
+    static void pause();
+    static void resume();
+    [[nodiscard]] static bool quiescent();
     [[nodiscard]] static bool playing();
 
 private:

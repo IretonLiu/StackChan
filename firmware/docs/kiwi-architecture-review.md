@@ -6,12 +6,12 @@ not treat a suggested or started action as confirmed emotional state.
 
 ## Implemented foundation
 
-- A device can negotiate protocol 2 (or legacy 1) with `pet.hello` after the
+- A device negotiates wire protocol 2 with `pet.hello` after the
   authenticated server hello. It declares its firmware version and supported
   capabilities; the server selects a supported version in `hello.ready`. The
-  current firmware advertises `express`, `rest`, `processing_cue` and
-  `express_sad_angry`. Protocol 1 remains a compatibility
-  path; unnegotiated older clients retain the original audio-session behavior.
+  current firmware advertises `express`, `rest`, `processing_cue`,
+  `express_sad_angry`, `state_v1` and `wake_v1`. The older wire protocol and
+  unnegotiated streaming paths have been removed for the v1 release target.
 - Negotiated control stays connected with heartbeats while the microphone is
   closed. Wake-up requests `stream.start`; after silence the server sends
   `session.end`, accepts in-flight PCM until `stream.stop`, and returns to
@@ -24,6 +24,14 @@ not treat a suggested or started action as confirmed emotional state.
   explicitly dropped and reported; the connection remains open. Devices with
   `processing_cue` may show a short local Alert cue while processing; it is
   replaceable by a semantic intent and interrupted by local interaction.
+- `state_v1` is a bounded, latest-value controller-state uplink. A compatible
+  server requests a fresh snapshot after each negotiated connection; the
+  device then reports changes as `pet.state` (`unknown`, `awake`, `sleeping`,
+  `waking`). Intermediate rapid transitions can coalesce; this is not a durable
+  event history. The server stores only the last report and its server receipt
+  time. A report describes the controller, not a confirmed physical pose. The
+  authenticated household API exposes `last_reported_state` and `received_at`,
+  which may be stale while disconnected. Older servers do not request reports.
 - `pet_state` is a **server mood estimate**, not observed device state. It
   has an update time and six-hour decay-on-read; the initial migration sets
   unknown old timestamps to migration time. Prompt context includes UTC and at
@@ -50,9 +58,20 @@ not treat a suggested or started action as confirmed emotional state.
   and waits for `stream.stop` before sending the action. A newer audio session
   supersedes an older decision. The device rejects rest while audio is active or
   a higher-priority local interaction is in progress, and otherwise uses its
-  normal dim/servo-release sleep state. WakeNet can wake it. A `started` result
-  records acceptance, not confirmed completion. Rest-request transcripts are
-  not currently stored as reaction turns.
+  local sleep state: LED rings off, backlight at 20% of its previous level,
+  reduced face refresh and servo power released after settling. A screen tap,
+  WakeNet detection or an explicit server `waking` expression can wake it;
+  passive presence, audio ownership, head touch and shake cannot. Recording
+  indication retains priority if the microphone is active. Wi-Fi, WakeNet and
+  the CPU remain running: this is not MCU deep sleep, and savings are unmeasured.
+  A `started` result records acceptance, not confirmed completion. Rest-request
+  transcripts are not currently stored as reaction turns.
+- A household-authorized HTTP request can explicitly send the existing `waking`
+  intent to an online `wake_v1` device. The device accepts it only while locally
+  asleep. Bounded in-process idempotency prevents a repeated key from re-sending
+  within its 60-second window; it is not durable across server restart. Offline
+  requests are not queued and connection-loss/acknowledgement-timeout outcomes
+  remain uncertain. A started acknowledgement is separate from later state reports.
 
 ## Required next architecture slices — not yet implemented
 
@@ -60,10 +79,9 @@ not treat a suggested or started action as confirmed emotional state.
    dispatch and explicit partial results before advertising either capability.
    Establish playback-versus-microphone policy and recording-light priority;
    do not silently replay stale sound after a stream.
-2. **Real feedback and ownership.** Device-authoritative sleep/wake, touch and
-   local behavior events need a bounded, validated `pet.event` uplink, with
-   explicit behavior on overflow and disconnection. Store only necessary recent
-   events. Add an optional bounded server baseline hint that local behavior can
+2. **Real feedback and ownership.** Controller sleep/wake snapshots are now
+   reported as described above; touch and richer local behavior events are not
+   yet implemented. Add an optional bounded server baseline hint that local behavior can
    override; do not apply a server mood as a physical state transition. A
    `started` result means accepted, not completed or confirmed mood. Link turn
    and command IDs and persist each result independently of the mood estimate.
@@ -74,7 +92,9 @@ not treat a suggested or started action as confirmed emotional state.
    explicit recipient acknowledgment before removal and define duplicate IDs,
    retry, expiry, revocation and at-least-once behavior; sending is not receipt.
    A device that does not advertise the relevant capability must not be sent a
-   message it cannot parse. Current relay remains live-only and is not an inbox.
+   message it cannot parse. The current live-only relay now refuses delivery
+   without `peer_event_v1`; existing firmware does not advertise that capability.
+   It is not an inbox.
 4. **Context and bounded memory.** Design a short, explicitly updated summary
    and retention/privacy policy. Current three-reaction context is not a
    narrative summary. UTC is not a pet-local timezone; acquire timezone through
@@ -86,11 +106,15 @@ not treat a suggested or started action as confirmed emotional state.
    A dropped turn must remain observable. Consider what should happen to an
    in-flight provider request when a stream stops before adding cancellation.
 6. **Structured LLM seam.** Protocol 2 uses one required compact tool call:
-   `react` with a single emotion label or `enter_rest` with no arguments. Mood
-   numeric values are explicit server-side policy defaults, not model output or
-   observed state. Unknown, multiple, malformed and oversized calls fail closed;
-   OpenRouter provider restrictions and preset search remain configured. A
-   distinct no-action outcome and richer tools remain future work.
+   `react` with a single emotion label, `enter_rest` or `ignore_turn` with no
+   arguments. Ignore skips device commands, mood updates and transcript storage;
+   the transcript was already sent to the configured LLM and the local
+   processing cue may already have appeared. Model classification is fallible;
+   ambiguous speech may still be treated as directed to the pet. Mood numeric
+   values are server-side policy defaults, not model output or observed state.
+   Unknown, multiple, malformed and oversized calls fail closed; OpenRouter
+   provider restrictions and preset search remain configured. Richer tools
+   remain future work.
 7. **Handshake completeness.** Add a stable preset fingerprint and carefully
    bounded current local-state snapshot, then use per-capability/version
    negotiation for every intent. Explicitly reject incompatible versions;
@@ -98,11 +122,10 @@ not treat a suggested or started action as confirmed emotional state.
 
 ## Verification still required
 
-The user verified wake/audio/silence and a second wake on the same persistent
-connection under protocol 1; server logs showed two accepted Happy commands.
-The device also maintained idle control for over three minutes and reconnected
-after a server restart. Protocol 2 still requires a hardware expression/ack test.
-Wi-Fi interruption, revocation while idle and during audio, and control commands
-while the microphone is closed remain untested. Measure idle and streaming face
-performance against the pet-only baseline. Host tests cannot establish microphone
-handoff, timing or visible behavior.
+Hardware tests verified protocol-2 expression acceptance, sleep/wake reporting,
+state reconciliation after server restart, and an authorized wake including an
+idempotent replay. These predate the removal of the older protocol paths and must
+be repeated on the release candidate. Wi-Fi interruption, revocation while idle
+and during audio, and longer sessions remain to be verified. Measure idle and
+streaming face performance against the pet-only baseline. Host tests cannot
+establish microphone handoff, timing or visible behavior.
