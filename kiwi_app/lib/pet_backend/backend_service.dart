@@ -148,6 +148,9 @@ class PhoneBackend implements PhoneBackendStatus {
         modelDirectory: settings.ttsDirectory,
         speakerId: settings.speakerId,
         modelFile: settings.ttsModelFile,
+        // Thread count is an opt-in hardware benchmark setting; the
+        // conservative default remains two for heat and battery.
+        threads: const int.fromEnvironment('KIWI_TTS_THREADS', defaultValue: 2),
         robotStrength: const int.fromEnvironment(
           'KIWI_TTS_ROBOT_PERCENT',
           defaultValue: 25,

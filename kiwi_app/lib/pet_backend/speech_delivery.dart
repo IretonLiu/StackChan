@@ -22,6 +22,101 @@ class SpeechPacer {
   }
 }
 
+/// Experimental state machine for `speech_stream_v1`. A validated decision,
+/// capability negotiation, microphone handoff and device readiness must occur
+/// before any frame is recorded. This is not yet wired into the live session.
+class SpeechStreamDelivery {
+  SpeechStreamDelivery({required this.id, this.maxSamples = 24000 * 12}) {
+    if (!RegExp(r'^[0-9a-f]{1,32}$').hasMatch(id) ||
+        maxSamples < 1 ||
+        maxSamples > 24000 * 12) {
+      throw ArgumentError('Invalid bounded streamed speech delivery.');
+    }
+  }
+  final String id;
+  final int maxSamples;
+  int _samples = 0;
+  bool _shortFrame = false;
+  SpeechPhase _phase = SpeechPhase.idle;
+  SpeechPhase get phase => _phase;
+  int get samples => _samples;
+
+  Map<String, Object> endCapture() {
+    if (_phase != SpeechPhase.idle) throw StateError('Invalid speech handoff.');
+    _phase = SpeechPhase.waitingForCaptureStop;
+    return {'type': 'session.end', 'reason': 'speech'};
+  }
+
+  Map<String, Object> captureStopped() {
+    if (_phase != SpeechPhase.waitingForCaptureStop) {
+      throw StateError('Capture has not stopped.');
+    }
+    _phase = SpeechPhase.waitingForReady;
+    return {
+      'type': 'speech.stream.prepare',
+      'id': id,
+      'max_samples': maxSamples,
+      'sample_rate': SpeechDelivery.rate,
+    };
+  }
+
+  void ready(String receivedId) {
+    if (_phase != SpeechPhase.waitingForReady || receivedId != id) {
+      throw StateError('Invalid speech readiness.');
+    }
+    _phase = SpeechPhase.sending;
+  }
+
+  void recordFrame(Uint8List pcm) {
+    if (_phase != SpeechPhase.sending) throw StateError('Device is not ready.');
+    if (_shortFrame ||
+        pcm.isEmpty ||
+        pcm.length.isOdd ||
+        pcm.length > SpeechDelivery.chunkBytes ||
+        _samples + pcm.length ~/ 2 > maxSamples) {
+      throw ArgumentError('Invalid or excessive streamed PCM frame.');
+    }
+    _samples += pcm.length ~/ 2;
+    _shortFrame = pcm.length < SpeechDelivery.chunkBytes;
+  }
+
+  Map<String, Object> end() {
+    if (_phase != SpeechPhase.sending || _samples == 0) {
+      throw StateError('Cannot finish an empty or unavailable stream.');
+    }
+    _phase = SpeechPhase.waitingForDone;
+    return {'type': 'speech.stream.end', 'id': id, 'samples': _samples};
+  }
+
+  void done(String receivedId, String status) {
+    if (receivedId != id ||
+        !{'busy', 'completed'}.contains(status) ||
+        (status == 'busy' &&
+            !{
+              SpeechPhase.waitingForReady,
+              SpeechPhase.sending,
+              SpeechPhase.waitingForDone,
+            }.contains(_phase)) ||
+        (status == 'completed' && _phase != SpeechPhase.waitingForDone)) {
+      throw StateError('Invalid speech completion.');
+    }
+    _phase = SpeechPhase.finished;
+  }
+
+  Map<String, Object>? cancel() {
+    if ({SpeechPhase.cancelled, SpeechPhase.finished}.contains(_phase)) {
+      return null;
+    }
+    final send = {
+      SpeechPhase.waitingForReady,
+      SpeechPhase.sending,
+      SpeechPhase.waitingForDone,
+    }.contains(_phase);
+    _phase = SpeechPhase.cancelled;
+    return send ? {'type': 'speech.cancel', 'id': id} : null;
+  }
+}
+
 /// The v1 device-authoritative handoff: this is a protocol state machine, not
 /// a speaker driver. The caller sends each returned message over an already
 /// authenticated connection, paces PCM at 20 ms per 960-byte frame and handles

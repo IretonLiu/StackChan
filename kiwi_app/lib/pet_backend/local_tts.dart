@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
@@ -30,10 +31,13 @@ class LocalTts {
     this.threads = 2,
     this.robotStrength = 25,
     this.speechGain = 1.0,
+    this.streamDeadline = const Duration(seconds: 30),
     this.verifyModels = true,
     this.modelFile = 'model.onnx',
     Future<TtsWaveform> Function(String, String, int, int)? runner,
-  }) : _injectedRunner = runner {
+    Stream<TtsWaveform> Function(String, String, int, int)? streamRunner,
+  }) : _injectedRunner = runner,
+       _injectedStreamRunner = streamRunner {
     if (modelDirectory.isEmpty ||
         modelDirectory.length > 4096 ||
         speakerId < 0 ||
@@ -45,6 +49,8 @@ class LocalTts {
         !speechGain.isFinite ||
         speechGain < 1.0 ||
         speechGain > 4.0 ||
+        streamDeadline <= Duration.zero ||
+        streamDeadline > const Duration(seconds: 60) ||
         !{'model.onnx', 'model.int8.onnx'}.contains(modelFile) ||
         (!verifyModels && runner == null)) {
       throw ArgumentError('Invalid TTS configuration.');
@@ -52,14 +58,32 @@ class LocalTts {
   }
   static const sampleRate = 24000;
   static const maxSamples = sampleRate * 12;
+  // Native callbacks are sentence-sized; cap event count as well as samples
+  // so a stalled subscriber cannot accumulate a huge number of tiny objects.
+  static const maxStreamChunks = 32;
+
+  /// Check native metadata before any callback is accepted or exposed.
+  static bool supportsNativeFormat(
+    int actualSampleRate,
+    int speakers,
+    int speaker,
+  ) =>
+      actualSampleRate == sampleRate &&
+      speakers > 0 &&
+      speaker >= 0 &&
+      speaker < speakers;
+
   final String modelDirectory;
   final int speakerId, threads, robotStrength;
   final double speechGain;
+  final Duration streamDeadline;
 
   /// Tests that inject a runner disable the on-disk manifest check.
   final bool verifyModels;
   final String modelFile;
   final Future<TtsWaveform> Function(String, String, int, int)? _injectedRunner;
+  final Stream<TtsWaveform> Function(String, String, int, int)?
+  _injectedStreamRunner;
   int _generation = 0;
   bool _busy = false, _closed = false, _workerStartFailed = false;
   bool _primed = false;
@@ -193,6 +217,98 @@ class LocalTts {
     }
   }
 
+  /// Experimental sentence-chunk source. This does not perform playback or
+  /// convert gain/modulation and is not connected to the device protocol yet.
+  /// At most [maxSamples] are emitted. Cancellation discards late chunks but
+  /// keeps the engine busy until the native callback actually finishes.
+  Stream<TtsWaveform> synthesizeChunks(PetDecision decision) {
+    if (_closed || _busy || _workerStartFailed) {
+      return Stream.error(StateError('TTS is unavailable or busy.'));
+    }
+    if (!{
+          'speak_once',
+          'start_conversation',
+          'speak_reply',
+        }.contains(decision.name) ||
+        decision.text == null) {
+      return Stream.error(
+        ArgumentError('A validated speech decision is required.'),
+      );
+    }
+    final generation = _generation;
+    final controller = StreamController<TtsWaveform>();
+    var finished = false;
+    controller.onCancel = () {
+      if (!finished && generation == _generation) cancel();
+    };
+    _busy = true;
+    Future<void> run() async {
+      final clock = Stopwatch()..start();
+      StreamIterator<TtsWaveform>? iterator;
+      Duration remaining() {
+        final value = streamDeadline - clock.elapsed;
+        if (value <= Duration.zero) {
+          throw TimeoutException('TTS stream deadline exceeded.');
+        }
+        return value;
+      }
+
+      try {
+        final injected = _injectedStreamRunner;
+        final Stream<TtsWaveform> source;
+        if (injected != null) {
+          source = injected(modelDirectory, decision.text!, speakerId, threads);
+        } else {
+          final worker = await _ensureWorker(
+            modelDirectory,
+            speakerId,
+            threads,
+            modelFile,
+            generation,
+          ).timeout(remaining());
+          source = worker.synthesizeChunks(decision.text!);
+        }
+        var total = 0, chunks = 0;
+        iterator = StreamIterator(source);
+        while (await iterator.moveNext().timeout(remaining())) {
+          final chunk = iterator.current;
+          total += chunk.samples.length;
+          if (++chunks > maxStreamChunks ||
+              chunk.sampleRate != sampleRate ||
+              chunk.samples.isEmpty ||
+              total > maxSamples ||
+              chunk.samples.any((sample) => !sample.isFinite)) {
+            throw const FormatException('Invalid bounded TTS chunk.');
+          }
+          if (!_closed && generation == _generation && !controller.isClosed) {
+            controller.add(chunk);
+          }
+        }
+        if (total == 0) throw const FormatException('Empty TTS stream.');
+      } on Object catch (error, stack) {
+        if (!_closed && generation == _generation && !controller.isClosed) {
+          controller.addError(error, stack);
+        }
+        // Native work may survive a timeout or validation failure. Invalidate
+        // delayed startup and never admit another job into this worker.
+        if (_injectedStreamRunner == null && !_closed) {
+          _workerStartFailed = true;
+          if (generation == _generation) cancel();
+        }
+      } finally {
+        if (iterator != null) {
+          unawaited(iterator.cancel().catchError((Object _) {}));
+        }
+        _busy = false;
+        finished = true;
+        unawaited(controller.close());
+      }
+    }
+
+    unawaited(run());
+    return controller.stream;
+  }
+
   void cancel() {
     _generation++;
   }
@@ -280,6 +396,25 @@ class _TtsWorker {
         .whenComplete(reply.close);
   }
 
+  Stream<TtsWaveform> synthesizeChunks(String text) async* {
+    final reply = ReceivePort();
+    _commands.send([reply.sendPort, text, 'chunks']);
+    try {
+      await for (final dynamic message in reply) {
+        if (message == 'done') return;
+        if (message is! TransferableTypedData) {
+          throw const FormatException('TTS streaming engine failed.');
+        }
+        yield TtsWaveform(
+          message.materialize().asFloat32List(),
+          LocalTts.sampleRate,
+        );
+      }
+    } finally {
+      reply.close();
+    }
+  }
+
   void close() => _commands.send('close');
 
   static Future<_TtsWorker> start(
@@ -318,7 +453,12 @@ void _workerMain(List<Object> args) {
   final modelFile = args[4] as String;
   sherpa.initBindings();
   final engine = _openEngine(directory, threads, modelFile);
-  if (speaker >= engine.numSpeakers) {
+  // Validate native format before signalling readiness or emitting chunks.
+  if (!LocalTts.supportsNativeFormat(
+    engine.sampleRate,
+    engine.numSpeakers,
+    speaker,
+  )) {
     engine.free();
     output.send(null);
     return;
@@ -331,14 +471,23 @@ void _workerMain(List<Object> args) {
       commands.close();
       return;
     }
-    if (message is! List || message.length != 2) return;
+    if (message is! List || (message.length != 2 && message.length != 3)) {
+      return;
+    }
     final reply = message[0] as SendPort;
     try {
-      reply.send(
-        TransferableTypedData.fromList([
-          _generate(engine, message[1] as String, speaker),
-        ]),
-      );
+      if (message.length == 3 && message[2] == 'chunks') {
+        _generateChunks(engine, message[1] as String, speaker, reply);
+        reply.send('done');
+      } else if (message.length == 2) {
+        reply.send(
+          TransferableTypedData.fromList([
+            _generate(engine, message[1] as String, speaker),
+          ]),
+        );
+      } else {
+        reply.send('error');
+      }
     } on Object {
       reply.send('error');
     }
@@ -370,6 +519,37 @@ sherpa.OfflineTts _openEngine(String directory, int threads, String modelFile) {
     maxNumSentences: 1,
   );
   return sherpa.OfflineTts(config);
+}
+
+void _generateChunks(
+  sherpa.OfflineTts engine,
+  String text,
+  int speaker,
+  SendPort reply,
+) {
+  var seen = 0, chunks = 0;
+  var overLimit = false;
+  final audio = engine.generateWithCallback(
+    text: text,
+    sid: speaker,
+    speed: 1.0,
+    callback: (samples) {
+      if (samples.isEmpty) return 1;
+      seen += samples.length;
+      if (++chunks > LocalTts.maxStreamChunks || seen > LocalTts.maxSamples) {
+        overLimit = true;
+        return 0;
+      }
+      reply.send(TransferableTypedData.fromList([samples]));
+      return 1;
+    },
+  );
+  if (overLimit ||
+      audio.sampleRate != LocalTts.sampleRate ||
+      seen == 0 ||
+      seen != audio.samples.length) {
+    throw const FormatException('TTS exceeded its bounded output.');
+  }
 }
 
 Float32List _generate(sherpa.OfflineTts engine, String text, int speaker) {
