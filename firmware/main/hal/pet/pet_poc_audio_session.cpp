@@ -9,6 +9,8 @@
 #include <pet/behaviour/pet_reported_state.h>
 #include <pet/audio/pet_speech_gate.h>
 #include <pet/audio/pet_speech_buffer_policy.h>
+#include <pet/audio/pet_speech_stream_policy.h>
+#include <pet/audio/pet_speech_completion.h>
 #include <pet/protocol/pet_intent_json.h>
 #include <cJSON.h>
 #include <esp_ae_rate_cvt.h>
@@ -108,6 +110,10 @@ struct SpeechPlayback {
     size_t prefill_samples = 0;
     bool ready_sent = false;
     bool output_enabled = false;
+#if CONFIG_PET_POC_SPEECH_STREAM
+    bool streamed = false;
+    bool tail_received = false;
+#endif
 };
 
 bool sendSpeechStatus(esp_transport_handle_t ws, const char* type, const char* id, const char* status = nullptr)
@@ -134,6 +140,22 @@ void resetSpeech(SpeechPlayback& speech)
         // own the codec. A restart is required to recover this hardware fault.
         ESP_LOGE(kTag, "Speech output could not be released; microphone remains disabled");
     }
+}
+
+bool startSpeechOutput(SpeechPlayback& speech)
+{
+    if (speech.prefill == nullptr || speech.prefill_samples == 0 || speech.output_enabled) return false;
+    if (!PetHardware::setAudioOutputEnabled(true)) return false;
+    speech.output_enabled = true;
+    for (size_t offset = 0; offset < speech.prefill_samples; offset += kSpeechChunkSamples) {
+        const size_t remaining = speech.prefill_samples - offset;
+        const size_t chunk = remaining < kSpeechChunkSamples ? remaining : kSpeechChunkSamples;
+        if (!PetHardware::writeAudioSamples(speech.prefill + offset, chunk)) return false;
+    }
+    heap_caps_free(speech.prefill);
+    speech.prefill = nullptr;
+    speech.prefill_samples = 0;
+    return true;
 }
 
 bool validSpeechId(const char* id)
@@ -201,6 +223,13 @@ Incoming receiveMessage(esp_transport_handle_t ws, uint32_t& last_server_ms, Com
         if (audio_requested == nullptr || !speech.ready_sent || count <= 0 || count % 2 != 0)
             return Incoming::Error;
         const size_t samples = static_cast<size_t>(count / 2);
+#if CONFIG_PET_POC_SPEECH_STREAM
+        if (speech.streamed) {
+            if (!pet::audio::validSpeechStreamChunk(speech.samples, speech.received, samples, speech.tail_received))
+                return Incoming::Error;
+            speech.tail_received = samples < kSpeechChunkSamples;
+        } else
+#endif
         if (!pet::audio::validSpeechChunk(speech.samples, speech.received, samples)) return Incoming::Error;
         if (!speech.output_enabled) {
             if (speech.prefill == nullptr || speech.prefill_samples + samples > kSpeechPrefillSamples)
@@ -209,18 +238,14 @@ Incoming receiveMessage(esp_transport_handle_t ws, uint32_t& last_server_ms, Com
             std::memcpy(speech.prefill + speech.prefill_samples, payload, count);
             speech.prefill_samples += samples;
             speech.received += static_cast<uint32_t>(samples);
-            if (pet::audio::speechPrefillReady(speech.prefill_samples, speech.received, speech.samples)) {
-                if (!PetHardware::setAudioOutputEnabled(true)) return Incoming::Error;
-                speech.output_enabled = true;
-                for (size_t offset = 0; offset < speech.prefill_samples; offset += kSpeechChunkSamples) {
-                    const size_t remaining = speech.prefill_samples - offset;
-                    const size_t chunk = remaining < kSpeechChunkSamples ? remaining : kSpeechChunkSamples;
-                    if (!PetHardware::writeAudioSamples(speech.prefill + offset, chunk)) return Incoming::Error;
-                }
-                heap_caps_free(speech.prefill);
-                speech.prefill = nullptr;
-                speech.prefill_samples = 0;
-            }
+#if CONFIG_PET_POC_SPEECH_STREAM
+            const bool prefill_ready = speech.streamed
+                ? speech.prefill_samples == kSpeechPrefillSamples
+                : pet::audio::speechPrefillReady(speech.prefill_samples, speech.received, speech.samples);
+#else
+            const bool prefill_ready = pet::audio::speechPrefillReady(speech.prefill_samples, speech.received, speech.samples);
+#endif
+            if (prefill_ready && !startSpeechOutput(speech)) return Incoming::Error;
         } else {
             std::array<int16_t, kSpeechChunkSamples> output{};
             std::memcpy(output.data(), payload, count);
@@ -270,13 +295,23 @@ Incoming receiveMessage(esp_transport_handle_t ws, uint32_t& last_server_ms, Com
             ESP_LOGW(kTag, "Server dropped a speech turn due to overload");
             result = Incoming::Continue;
             last_server_ms = millis();
-        } else if (std::strcmp(type->valuestring, "speech.prepare") == 0) {
-            constexpr const char* fields[] = {"type", "id", "samples", "sample_rate"};
+        } else if (std::strcmp(type->valuestring, "speech.prepare") == 0
+#if CONFIG_PET_POC_SPEECH_STREAM
+                   || std::strcmp(type->valuestring, "speech.stream.prepare") == 0
+#endif
+        ) {
+#if CONFIG_PET_POC_SPEECH_STREAM
+            const bool streamed = std::strcmp(type->valuestring, "speech.stream.prepare") == 0;
+#else
+            constexpr bool streamed = false;
+#endif
+            const char* const fields[] = {"type", "id", streamed ? "max_samples" : "samples", "sample_rate"};
             const cJSON* id = cJSON_GetObjectItemCaseSensitive(message, "id");
             uint32_t samples = 0, sample_rate = 0;
             if (audio_requested != nullptr && speech.samples == 0 && exactMembers(message, fields, 4) &&
                 cJSON_IsString(id) && validSpeechId(id->valuestring) &&
-                integerInRange(cJSON_GetObjectItemCaseSensitive(message, "samples"), 1, kSpeechMaxSamples, samples) &&
+                integerInRange(cJSON_GetObjectItemCaseSensitive(message, streamed ? "max_samples" : "samples"),
+                               1, kSpeechMaxSamples, samples) &&
                 integerInRange(cJSON_GetObjectItemCaseSensitive(message, "sample_rate"), 24000, 24000, sample_rate)) {
                 if (!pet::audio::petSpeechGate.request()) {
                     result = sendSpeechStatus(ws, "speech.done", id->valuestring, "busy") ? Incoming::Continue : Incoming::Error;
@@ -290,6 +325,9 @@ Incoming receiveMessage(esp_transport_handle_t ws, uint32_t& last_server_ms, Com
                         std::strcpy(speech.id, id->valuestring);
                         speech.samples = samples;
                         speech.requested_ms = millis();
+#if CONFIG_PET_POC_SPEECH_STREAM
+                        speech.streamed = streamed;
+#endif
                         result = Incoming::Continue;
                     }
                 }
@@ -300,6 +338,9 @@ Incoming receiveMessage(esp_transport_handle_t ws, uint32_t& last_server_ms, Com
             const cJSON* id = cJSON_GetObjectItemCaseSensitive(message, "id");
             if (audio_requested != nullptr && exactMembers(message, fields, 2) && cJSON_IsString(id) &&
                 validSpeechId(id->valuestring) && std::strcmp(id->valuestring, speech.id) == 0 &&
+#if CONFIG_PET_POC_SPEECH_STREAM
+                !speech.streamed &&
+#endif
                 speech.ready_sent && speech.output_enabled && speech.received == speech.samples) {
                 if (!PetHardware::setAudioOutputEnabled(false)) return Incoming::Error;
                 speech.output_enabled = false;
@@ -310,6 +351,39 @@ Incoming receiveMessage(esp_transport_handle_t ws, uint32_t& last_server_ms, Com
                     last_server_ms = millis();
                 }
             }
+#if CONFIG_PET_POC_SPEECH_STREAM
+        } else if (std::strcmp(type->valuestring, "speech.stream.end") == 0) {
+            constexpr const char* fields[] = {"type", "id", "samples"};
+            const cJSON* id = cJSON_GetObjectItemCaseSensitive(message, "id");
+            uint32_t declared = 0;
+            if (audio_requested != nullptr && exactMembers(message, fields, 3) && cJSON_IsString(id) &&
+                validSpeechId(id->valuestring) && std::strcmp(id->valuestring, speech.id) == 0 &&
+                speech.streamed && speech.ready_sent &&
+                integerInRange(cJSON_GetObjectItemCaseSensitive(message, "samples"), 1, kSpeechMaxSamples, declared) &&
+                pet::audio::validSpeechStreamEnd(speech.samples, speech.received, declared)) {
+                // Very short streams begin only after the final count is known.
+                if (!speech.output_enabled && !startSpeechOutput(speech)) return Incoming::Error;
+                // The I2S writer returns after filling DMA, not after playback.
+                // Queue over one maximum-sized stereo DMA ring of silence so
+                // all previously accepted speech has left the ring. Failure
+                // aborts the session without a completed acknowledgement.
+                const bool completed = pet::audio::completeSpeechPlayback(
+                    [] { return PetHardware::drainAudioOutput(); },
+                    [&speech] {
+                        if (!PetHardware::setAudioOutputEnabled(false)) return false;
+                        speech.output_enabled = false;
+                        return true;
+                    },
+                    [] { return pet::audio::petSpeechGate.resumeCapture(); },
+                    [&] { return sendSpeechStatus(ws, "speech.done", speech.id, "completed"); });
+                if (completed) {
+                    speech = {};
+                    audio_requested->store(true, std::memory_order_release);
+                    result = Incoming::Continue;
+                    last_server_ms = millis();
+                }
+            }
+#endif
         } else if (std::strcmp(type->valuestring, "speech.cancel") == 0) {
             constexpr const char* fields[] = {"type", "id"};
             const cJSON* id = cJSON_GetObjectItemCaseSensitive(message, "id");
@@ -499,6 +573,13 @@ bool runPocPresence(esp_transport_handle_t ws, const std::atomic_bool& stop_requ
         if (!sendStateUpdate(ws, state_sync)) {
             ESP_LOGE(kTag, "controller state send failed"); success = false; break;
         }
+#if CONFIG_PET_POC_SPEECH_STREAM
+        if (speech.streamed && static_cast<uint32_t>(millis() - speech.requested_ms) >= 30000) {
+            ESP_LOGE(kTag, "streamed speech timed out");
+            success = false;
+            break;
+        }
+#endif
         if (speech.samples != 0 && !speech.ready_sent) {
             if (pet::audio::petSpeechGate.state() == pet::audio::SpeechGateState::Ready) {
                 if (!sendSpeechStatus(ws, "speech.ready", speech.id)) { success = false; break; }

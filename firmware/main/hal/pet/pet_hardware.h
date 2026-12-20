@@ -81,6 +81,7 @@ public:
     static bool readAudioSamples(int16_t* samples, size_t sample_count);
     static bool setAudioOutputEnabled(bool enabled);
     static bool writeAudioSamples(const int16_t* samples, size_t sample_count);
+    [[nodiscard]] static bool drainAudioOutput();
 
     class DisplayLock {
     public:

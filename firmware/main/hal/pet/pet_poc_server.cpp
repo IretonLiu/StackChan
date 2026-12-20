@@ -102,9 +102,14 @@ void handshakeTask(void*)
                                                 c == '+' || c == '-';
                             }
                             char hello[256]{};
+#if CONFIG_PET_POC_SPEECH_STREAM
+                            constexpr const char* stream_capability = ",\"speech_stream_v1\"";
+#else
+                            constexpr const char* stream_capability = "";
+#endif
                             const int hello_size = valid_version ? std::snprintf(hello, sizeof(hello),
-                                "{\"type\":\"pet.hello\",\"fw_version\":\"%s\",\"protocol_versions\":[%lu],\"caps\":[\"express\",\"rest\",\"processing_cue\",\"express_sad_angry\",\"state_v1\",\"wake_v1\",\"speech_v1\"]}",
-                                version, static_cast<unsigned long>(pet::protocol::kIntentVersion)) : -1;
+                                "{\"type\":\"pet.hello\",\"fw_version\":\"%s\",\"protocol_versions\":[%lu],\"caps\":[\"express\",\"rest\",\"processing_cue\",\"express_sad_angry\",\"state_v1\",\"wake_v1\",\"speech_v1\"%s]}",
+                                version, static_cast<unsigned long>(pet::protocol::kIntentVersion), stream_capability) : -1;
                             if (hello_size <= 0 || hello_size >= static_cast<int>(sizeof(hello)) ||
                                 esp_transport_ws_send_raw(ws, static_cast<ws_transport_opcodes_t>(
                                     WS_TRANSPORT_OPCODES_TEXT | WS_TRANSPORT_OPCODES_FIN), hello, hello_size,

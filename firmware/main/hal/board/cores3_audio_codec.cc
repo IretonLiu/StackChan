@@ -4,6 +4,7 @@
 #include <sdkconfig.h>
 #include <driver/i2c_master.h>
 #include <driver/i2s_tdm.h>
+#include <pet/audio/pet_speech_drain.h>
 
 #define TAG "CoreS3AudioCodec"
 
@@ -271,6 +272,24 @@ int CoreS3AudioCodec::Read(int16_t* dest, int samples) {
         return 0;
     }
     return samples;
+}
+
+bool CoreS3AudioCodec::DrainOutput() {
+    if (!output_enabled_ || tx_handle_ == nullptr || output_sample_rate_ != 24000) return false;
+    // This board's I2S TX uses 16-bit data and at most two slots. Writing over
+    // a full DMA ring of silence forces all previous descriptors to complete.
+    return pet::audio::drainSpeechDma<AUDIO_CODEC_DMA_DESC_NUM, AUDIO_CODEC_DMA_FRAME_NUM, 2>(
+        [this](const int16_t* data, size_t samples) {
+            size_t bytes_written = 0;
+            const size_t bytes = samples * sizeof(int16_t);
+            const esp_err_t result = i2s_channel_write(tx_handle_, data, bytes, &bytes_written, 1000);
+            if (result != ESP_OK || bytes_written != bytes) {
+                ESP_LOGE(TAG, "Speaker drain write failed: %s (%u/%u bytes)",
+                         esp_err_to_name(result), static_cast<unsigned>(bytes_written), static_cast<unsigned>(bytes));
+                return false;
+            }
+            return true;
+        });
 }
 
 int CoreS3AudioCodec::Write(const int16_t* data, int samples) {

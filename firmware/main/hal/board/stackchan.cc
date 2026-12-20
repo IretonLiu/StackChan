@@ -907,6 +907,13 @@ uint8_t hal_bridge::board_get_speaker_volume()
     return volume;
 }
 
+bool hal_bridge::board_drain_speaker_output()
+{
+    // StackChan's GetAudioCodec() constructs a CoreS3AudioCodec on this board.
+    auto* codec = static_cast<CoreS3AudioCodec*>(Board::GetInstance().GetAudioCodec());
+    return codec != nullptr && codec->DrainOutput();
+}
+
 void hal_bridge::toggle_xiaozhi_chat_state()
 {
 #if !CONFIG_STACKCHAN_ENABLE_XIAOZHI_RUNTIME

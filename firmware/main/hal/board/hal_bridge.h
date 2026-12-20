@@ -61,6 +61,7 @@ void board_set_backlight_brightness(uint8_t brightness, bool permanent = false);
 uint8_t board_get_backlight_brightness();
 void board_set_speaker_volume(uint8_t volume, bool permanent = false);
 uint8_t board_get_speaker_volume();
+bool board_drain_speaker_output();
 
 void app_play_sound(const std::string_view& sound);
 

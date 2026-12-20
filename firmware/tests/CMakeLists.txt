@@ -53,6 +53,16 @@ target_include_directories(pet_speech_gate_test PRIVATE ../main)
 target_compile_features(pet_speech_gate_test PRIVATE cxx_std_17)
 add_test(NAME pet_speech_gate_test COMMAND $<TARGET_FILE:pet_speech_gate_test>)
 
+add_executable(pet_speech_stream_policy_test pet_speech_stream_policy_test.cpp)
+target_include_directories(pet_speech_stream_policy_test PRIVATE ../main)
+target_compile_features(pet_speech_stream_policy_test PRIVATE cxx_std_17)
+add_test(NAME pet_speech_stream_policy_test COMMAND $<TARGET_FILE:pet_speech_stream_policy_test>)
+
+add_executable(pet_speech_drain_test pet_speech_drain_test.cpp)
+target_include_directories(pet_speech_drain_test PRIVATE ../main)
+target_compile_features(pet_speech_drain_test PRIVATE cxx_std_17)
+add_test(NAME pet_speech_drain_test COMMAND $<TARGET_FILE:pet_speech_drain_test>)
+
 add_executable(pet_voice_activity_test
     pet_voice_activity_test.cpp
     ../main/pet/audio/pet_voice_activity.cpp

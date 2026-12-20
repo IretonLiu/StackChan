@@ -77,6 +77,15 @@ config PET_POC_MDNS_DISCOVERY
         certificate DNS identity and trusted CA before sending the token.
         Disable this option explicitly to restore the configured static host.
 
+config PET_POC_SPEECH_STREAM
+    bool "Experimental bounded streamed speech playback"
+    depends on PET_POC_SERVER
+    default n
+    help
+        Advertise speech_stream_v1 only for supervised integration testing.
+        Audio ownership, device readiness, bounded samples and cancellation
+        remain device-authoritative. Leave disabled until end-to-end tested.
+
 config PET_POC_SERVER_TLS_NAME
     string "Expected phone TLS DNS identity"
     depends on PET_POC_MDNS_DISCOVERY

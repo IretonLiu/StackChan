@@ -10,6 +10,7 @@
 #include <audio/audio_codec.h>
 #include <board.h>
 #include <hal/hal.h>
+#include <hal/board/hal_bridge.h>
 #include <stackchan/stackchan.h>
 #include <audio/audio_codec.h>
 #include <board.h>
@@ -249,6 +250,11 @@ bool PetHardware::setAudioOutputEnabled(bool enabled)
 bool PetHardware::writeAudioSamples(const int16_t* samples, size_t sample_count)
 {
     return Board::GetInstance().GetAudioCodec()->OutputData(samples, sample_count);
+}
+
+bool PetHardware::drainAudioOutput()
+{
+    return hal_bridge::board_drain_speaker_output();
 }
 
 PetHardware::DisplayLock::DisplayLock()

@@ -32,6 +32,8 @@ public:
     virtual void SetOutputVolume(int volume) override;
     virtual void EnableInput(bool enable) override;
     virtual void EnableOutput(bool enable) override;
+    // Flush previously queued TX samples before disabling the speaker.
+    bool DrainOutput();
 };
 
 #endif // _BOX_AUDIO_CODEC_H
