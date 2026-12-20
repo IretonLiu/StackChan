@@ -67,6 +67,35 @@ config PET_POC_SERVER
         Development-only wake-triggered WSS handshake using a private local CA.
         Token and server identity are embedded in the firmware build.
 
+config PET_POC_MDNS_DISCOVERY
+    bool "Discover phone WSS host using mDNS (experimental)"
+    depends on PET_POC_SERVER
+    default n
+    help
+        Discover _kiwi-pet._tcp on the local Wi-Fi subnet. Advertisements
+        are untrusted routing data. WSS must verify the separately configured
+        certificate DNS identity and trusted CA before sending the token.
+        Disable this option explicitly to restore the configured static host.
+
+config PET_POC_SERVER_TLS_NAME
+    string "Expected phone TLS DNS identity"
+    depends on PET_POC_MDNS_DISCOVERY
+    default ""
+    help
+        Provisioned DNS name expected in the phone certificate. Never taken
+        from mDNS. It must match the trusted phone identity and is independent
+        of the discovered IP address.
+
+config PET_POC_SPEAKER_VOLUME
+    int "Experimental speaker output level"
+    depends on PET_POC_MDNS_DISCOVERY
+    range 10 85
+    default 70
+    help
+        Supervised test setting for all speaker output, including local cues.
+        Use conservative values and avoid stacking with other gain processing.
+        A persisted user volume may override this startup default.
+
 config PET_POC_SERVER_TEST_ON_CONNECT
     bool "Run one WSS smoke test after Wi-Fi connects"
     depends on PET_POC_SERVER

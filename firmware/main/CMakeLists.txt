@@ -40,6 +40,7 @@ list(APPEND STACK_CHAN_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/hal/pet/pet_hardware.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/hal/pet/pet_poc_wifi.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/hal/pet/pet_poc_server.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/hal/pet/pet_mdns_discovery.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/hal/pet/pet_poc_audio_session.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/hal/pet/pet_hardware_policy.cpp"
 )
@@ -454,6 +455,9 @@ set(STACKCHAN_PRIV_REQUIRES
 # that are incompatible with WakeNet's precompiled logging calls.
 if(CONFIG_STACKCHAN_ENABLE_XIAOZHI_RUNTIME)
     list(APPEND STACKCHAN_PRIV_REQUIRES esp-now)
+endif()
+if(CONFIG_PET_POC_MDNS_DISCOVERY)
+    list(APPEND STACKCHAN_PRIV_REQUIRES espressif__mdns)
 endif()
 
 idf_component_register(SRCS ${SOURCES}

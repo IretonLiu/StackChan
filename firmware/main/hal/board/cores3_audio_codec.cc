@@ -1,6 +1,7 @@
 #include "cores3_audio_codec.h"
 
 #include <esp_log.h>
+#include <sdkconfig.h>
 #include <driver/i2c_master.h>
 #include <driver/i2s_tdm.h>
 
@@ -15,6 +16,10 @@ CoreS3AudioCodec::CoreS3AudioCodec(void* i2c_master_handle, int input_sample_rat
     input_sample_rate_ = input_sample_rate;
     output_sample_rate_ = output_sample_rate;
     input_gain_ = 60;
+#if CONFIG_PET_POC_MDNS_DISCOVERY
+    // Test-only default; any explicit persisted volume may override it.
+    output_volume_ = CONFIG_PET_POC_SPEAKER_VOLUME;
+#endif
 
     CreateDuplexChannels(mclk, bclk, ws, dout, din);
 
@@ -241,6 +246,7 @@ void CoreS3AudioCodec::EnableOutput(bool enable) {
             ESP_LOGE(TAG, "Output codec open failed: %s", esp_err_to_name(open_result));
             return;
         }
+        ESP_LOGI(TAG, "Speaker output level: %d/100", output_volume_);
         const esp_err_t volume_result = esp_codec_dev_set_out_vol(output_dev_, output_volume_);
         if (volume_result != ESP_OK) {
             ESP_LOGE(TAG, "Output volume setup failed: %s", esp_err_to_name(volume_result));

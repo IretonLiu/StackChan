@@ -2,6 +2,8 @@
 #include "pet_poc_server.h"
 #include "pet_poc_wifi.h"
 #include "pet_poc_audio_session.h"
+#include "pet_mdns_discovery.h"
+#include "pet_mdns_policy.h"
 #include <pet/protocol/pet_intent_contract.generated.h>
 #include <sdkconfig.h>
 
@@ -30,6 +32,9 @@ extern const uint8_t kCaEnd[] asm("_binary_kiwi_poc_ca_pem_end");
 
 void handshakeTask(void*)
 {
+    // ESP-IDF's WebSocket transport can log the Authorization header at DEBUG.
+    // Never allow that tag to disclose this device's bearer credential.
+    esp_log_level_set("transport_ws", ESP_LOG_WARN);
     esp_transport_handle_t tls = esp_transport_ssl_init();
     esp_transport_handle_t ws = nullptr;
     if (!tls) {
@@ -44,16 +49,30 @@ void handshakeTask(void*)
         } else {
             char authorization[160]{};
             const int size = std::snprintf(authorization, sizeof(authorization), "Bearer %s", CONFIG_PET_POC_SERVER_TOKEN);
+            const char* endpoint = CONFIG_PET_POC_SERVER_HOST;
+            bool endpoint_ready = endpoint[0] != '\0';
+#if CONFIG_PET_POC_MDNS_DISCOVERY
+            char discovered_address[16]{};
+            endpoint_ready = pet::hardware::validDiscoveryTlsName(CONFIG_PET_POC_SERVER_TLS_NAME);
+            if (endpoint_ready) {
+                // The expected TLS identity is provisioned independently; the
+                // untrusted mDNS hostname is never used for verification.
+                esp_transport_ssl_set_common_name(tls, CONFIG_PET_POC_SERVER_TLS_NAME);
+                endpoint_ready = pet::hardware::discoverPhoneEndpoint(
+                    discovered_address, sizeof(discovered_address), CONFIG_PET_POC_SERVER_PORT);
+                endpoint = discovered_address;
+            }
+#endif
             if (size <= 7 || size >= static_cast<int>(sizeof(authorization)) ||
                 std::strchr(CONFIG_PET_POC_SERVER_TOKEN, '\r') || std::strchr(CONFIG_PET_POC_SERVER_TOKEN, '\n') ||
-                CONFIG_PET_POC_SERVER_HOST[0] == '\0') {
+                !endpoint_ready) {
                 ESP_LOGE(kTag, "Invalid server configuration");
             } else if (esp_transport_ws_set_auth(ws, authorization) != ESP_OK) {
                 ESP_LOGE(kTag, "WebSocket authorization setup failed");
             } else {
                 esp_transport_ws_set_path(ws, "/v1/pet");
                 ESP_LOGI(kTag, "Connecting to configured WSS endpoint");
-                if (esp_transport_connect(ws, CONFIG_PET_POC_SERVER_HOST, CONFIG_PET_POC_SERVER_PORT, kTimeoutMs) < 0) {
+                if (esp_transport_connect(ws, endpoint, CONFIG_PET_POC_SERVER_PORT, kTimeoutMs) < 0) {
                     ESP_LOGE(kTag, "WSS connection or authentication failed (HTTP %d)",
                              esp_transport_ws_get_upgrade_request_status(ws));
                 } else {

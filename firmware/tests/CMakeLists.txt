@@ -43,6 +43,11 @@ target_compile_features(pet_audio_engine_test PRIVATE cxx_std_17)
 
 add_test(NAME pet_audio_engine_test COMMAND $<TARGET_FILE:pet_audio_engine_test>)
 
+add_executable(pet_mdns_policy_test pet_mdns_policy_test.cpp)
+target_include_directories(pet_mdns_policy_test PRIVATE ../main)
+target_compile_features(pet_mdns_policy_test PRIVATE cxx_std_17)
+add_test(NAME pet_mdns_policy_test COMMAND $<TARGET_FILE:pet_mdns_policy_test>)
+
 add_executable(pet_speech_gate_test pet_speech_gate_test.cpp)
 target_include_directories(pet_speech_gate_test PRIVATE ../main)
 target_compile_features(pet_speech_gate_test PRIVATE cxx_std_17)
