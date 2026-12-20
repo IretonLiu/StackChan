@@ -57,7 +57,8 @@ class PhoneTurnEngine
         PetReactionSink,
         PetConversationLifecycle,
         PetCapabilitySink,
-        PetSpeechHandoffSink {
+        PetSpeechHandoffSink,
+        PetStreamingSpeechSink {
   PhoneTurnEngine({
     required Future<LocalVad> Function() openVad,
     required LocalAsr asr,
@@ -67,6 +68,9 @@ class PhoneTurnEngine
     WhisperShadow? whisperShadow,
     WhisperShadow? whisperPrimary,
     this.allowRest = false,
+    // Streaming is the normal path when the device advertises it. The flag
+    // remains as a deterministic rollback to complete-PCM speech_v1.
+    this.streamingEnabled = true,
     this.personality = 'Kiwi is a small, curious robot companion. Use short, playful, slightly quirky robot-like wording.',
   }) : _openVad = openVad,
        _asr = asr,
@@ -81,13 +85,14 @@ class PhoneTurnEngine
   final LocalAsr _asr;
   void Function(PetDecision decision)? _reactionSink;
   void Function()? _speechHandoff;
+  bool Function(SpeechPcmSource source)? _streamingSpeechSink;
   final LocalTts _tts;
   final OpenRouterDecisionClient _llm;
   final Future<String> Function() _readApiKey;
   final WhisperShadow? _whisperShadow;
   final WhisperShadow? _whisperPrimary;
-  final bool allowRest;
-  bool _restSupported;
+  final bool allowRest, streamingEnabled;
+  bool _restSupported, _streamingSupported = false;
   final String personality;
 
   LocalVad? _vad;
@@ -242,6 +247,19 @@ class PhoneTurnEngine
         return null;
       }
       if (decision.text == null) return null;
+      final streamSink = _streamingSpeechSink;
+      if (streamingEnabled && _streamingSupported && streamSink != null) {
+        _pendingSpeech = (
+          transcript.trim(),
+          decision.text!,
+          decision.name == 'start_conversation',
+        );
+        if (streamSink(() => _tts.synthesizePcmChunks(decision))) {
+          _speechHandoff?.call();
+          return null;
+        }
+        _pendingSpeech = null;
+      }
       // Validation is complete; stop capture while synthesis runs. Audio is
       // still withheld until stream.stop and matching speech.ready.
       _speechHandoff?.call();
@@ -291,8 +309,16 @@ class PhoneTurnEngine
   }
 
   @override
+  void setStreamingSpeechSink(bool Function(SpeechPcmSource source)? callback) {
+    _streamingSpeechSink = callback;
+  }
+
+  @override
   void setCapabilities(Set<String> capabilities) {
     _restSupported = capabilities.contains('rest');
+    _streamingSupported =
+        capabilities.contains('speech_v1') &&
+        capabilities.contains('speech_stream_v1');
   }
 
   @override

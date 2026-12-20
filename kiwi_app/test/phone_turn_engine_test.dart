@@ -8,6 +8,7 @@ import 'package:kiwi_companion/pet_backend/local_tts.dart';
 import 'package:kiwi_companion/pet_backend/local_vad.dart';
 import 'package:kiwi_companion/pet_backend/openrouter.dart';
 import 'package:kiwi_companion/pet_backend/phone_turn_engine.dart';
+import 'package:kiwi_companion/pet_backend/turn_engine.dart';
 
 class FakeVad implements LocalVad {
   int frames = 0;
@@ -148,6 +149,160 @@ void main() {
       }
     },
   );
+
+  test('default streaming requires both caps and validated decision', () async {
+    var wholeCalls = 0, streamCalls = 0, handoffs = 0;
+    SpeechPcmSource? staged;
+    final engine = PhoneTurnEngine(
+      openVad: () async => FakeVad(),
+      asr: LocalAsr(
+        modelDirectory: '/unused',
+        verifyModels: false,
+        runner: (_, _, _) async => "let's chat",
+      ),
+      tts: LocalTts(
+        modelDirectory: '/unused',
+        speakerId: 27,
+        verifyModels: false,
+        runner: (_, _, _, _) async {
+          wholeCalls++;
+          return TtsWaveform(Float32List(480), 24000);
+        },
+        streamRunner: (_, _, _, _) {
+          streamCalls++;
+          return Stream.value(TtsWaveform(Float32List(480), 24000));
+        },
+      ),
+      llm: OpenRouterDecisionClient(
+        preset: '@preset/test',
+        transport: FakeTransport(
+          response('start_conversation', {'text': 'Hello!'}),
+        ),
+      ),
+      readApiKey: () async => 'key',
+    );
+    engine.setCapabilities({'speech_v1', 'speech_stream_v1'});
+    engine.setSpeechHandoff(() => handoffs++);
+    engine.setStreamingSpeechSink((source) {
+      staged = source;
+      return true;
+    });
+    try {
+      await engine.startTurn();
+      await engine.addFrame(Uint8List(1920));
+      final frame = await engine.addFrame(Uint8List(1920));
+      expect(await frame.processing!(), isNull);
+      expect(staged, isNotNull);
+      expect(handoffs, 1);
+      expect(
+        streamCalls,
+        0,
+      ); // A source isn't opened until the device is ready.
+      expect(wholeCalls, 0);
+      final pcm = await staged!().toList();
+      expect(streamCalls, 1);
+      expect(pcm.single.length, 960);
+      engine.speechCompleted(true);
+    } finally {
+      await engine.close();
+    }
+  });
+
+  test(
+    'explicit streaming rollback uses full PCM despite capability',
+    () async {
+      var wholeCalls = 0, streamCalls = 0, stageCalls = 0;
+      final engine = PhoneTurnEngine(
+        openVad: () async => FakeVad(),
+        asr: LocalAsr(
+          modelDirectory: '/unused',
+          verifyModels: false,
+          runner: (_, _, _) async => "let's chat",
+        ),
+        tts: LocalTts(
+          modelDirectory: '/unused',
+          speakerId: 27,
+          verifyModels: false,
+          runner: (_, _, _, _) async {
+            wholeCalls++;
+            return TtsWaveform(Float32List(480), 24000);
+          },
+          streamRunner: (_, _, _, _) {
+            streamCalls++;
+            return Stream.value(TtsWaveform(Float32List(480), 24000));
+          },
+        ),
+        llm: OpenRouterDecisionClient(
+          preset: '@preset/test',
+          transport: FakeTransport(
+            response('start_conversation', {'text': 'Hello!'}),
+          ),
+        ),
+        readApiKey: () async => 'key',
+        streamingEnabled: false,
+      );
+      engine.setCapabilities({'speech_v1', 'speech_stream_v1'});
+      engine.setStreamingSpeechSink((source) {
+        stageCalls++;
+        return true;
+      });
+      try {
+        await engine.startTurn();
+        await engine.addFrame(Uint8List(1920));
+        final frame = await engine.addFrame(Uint8List(1920));
+        expect((await frame.processing!())!.length, 960);
+        expect(wholeCalls, 1);
+        expect(streamCalls, 0);
+        expect(stageCalls, 0);
+      } finally {
+        await engine.close();
+      }
+    },
+  );
+
+  test('streaming without negotiated capability uses full PCM', () async {
+    var wholeCalls = 0, streamCalls = 0;
+    final engine = PhoneTurnEngine(
+      openVad: () async => FakeVad(),
+      asr: LocalAsr(
+        modelDirectory: '/unused',
+        verifyModels: false,
+        runner: (_, _, _) async => "let's chat",
+      ),
+      tts: LocalTts(
+        modelDirectory: '/unused',
+        speakerId: 27,
+        verifyModels: false,
+        runner: (_, _, _, _) async {
+          wholeCalls++;
+          return TtsWaveform(Float32List(480), 24000);
+        },
+        streamRunner: (_, _, _, _) {
+          streamCalls++;
+          return Stream.value(TtsWaveform(Float32List(480), 24000));
+        },
+      ),
+      llm: OpenRouterDecisionClient(
+        preset: '@preset/test',
+        transport: FakeTransport(
+          response('start_conversation', {'text': 'Hello!'}),
+        ),
+      ),
+      readApiKey: () async => 'key',
+    );
+    engine.setCapabilities({'speech_v1'});
+    engine.setStreamingSpeechSink((source) => true);
+    try {
+      await engine.startTurn();
+      await engine.addFrame(Uint8List(1920));
+      final frame = await engine.addFrame(Uint8List(1920));
+      expect((await frame.processing!())!.length, 960);
+      expect(wholeCalls, 1);
+      expect(streamCalls, 0);
+    } finally {
+      await engine.close();
+    }
+  });
 
   test(
     'only complete VAD turn reaches validated decision and local TTS',

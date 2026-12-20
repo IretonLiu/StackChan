@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:typed_data';
 
 /// Pace against a monotonic audio timeline, not a fresh 20 ms delay after
@@ -22,9 +23,96 @@ class SpeechPacer {
   }
 }
 
-/// Experimental state machine for `speech_stream_v1`. A validated decision,
-/// capability negotiation, microphone handoff and device readiness must occur
-/// before any frame is recorded. This is not yet wired into the live session.
+/// One complete device frame and the locally inserted silence it contains.
+class SpeechStreamFrame {
+  const SpeechStreamFrame(this.pcm, this.paddingBytes);
+  final Uint8List pcm;
+  final int paddingBytes;
+}
+
+/// Bounded queue that keeps generation independent of realtime playback.
+/// After playback starts, a late producer is padded with silence instead of
+/// allowing the device DMA to underrun. Silence counts toward the wire limit.
+class SpeechStreamBuffer {
+  final Queue<Uint8List> _chunks = Queue();
+  int _offset = 0, _queuedBytes = 0, _receivedBytes = 0, _events = 0;
+  bool _finished = false;
+  bool get hasAudio => _queuedBytes > 0;
+  bool get finished => _finished;
+  bool get empty => _queuedBytes == 0;
+
+  void add(Uint8List chunk) {
+    if (_finished ||
+        chunk.isEmpty ||
+        chunk.length.isOdd ||
+        ++_events > SpeechStreamDelivery.maxChunks ||
+        _receivedBytes + chunk.length > SpeechDelivery.maxBytes) {
+      throw const FormatException('Invalid bounded streamed PCM.');
+    }
+    _receivedBytes += chunk.length;
+    _queuedBytes += chunk.length;
+    _chunks.add(Uint8List.fromList(chunk));
+  }
+
+  void finish() {
+    _finished = true;
+  }
+
+  /// Null means the producer is finished and all its audio was consumed.
+  /// Call only after the first real sample, or after producer completion.
+  SpeechStreamFrame? nextFrame() {
+    if (_finished && _queuedBytes == 0) return null;
+    final size = _finished && _queuedBytes < SpeechDelivery.chunkBytes
+        ? _queuedBytes
+        : SpeechDelivery.chunkBytes;
+    final pcm = Uint8List(size);
+    var filled = 0;
+    while (filled < size && _chunks.isNotEmpty) {
+      final head = _chunks.first;
+      final available = head.length - _offset;
+      final count = available < size - filled ? available : size - filled;
+      pcm.setRange(filled, filled + count, head, _offset);
+      filled += count;
+      _offset += count;
+      _queuedBytes -= count;
+      if (_offset == head.length) {
+        _chunks.removeFirst();
+        _offset = 0;
+      }
+    }
+    return SpeechStreamFrame(pcm, size - filled);
+  }
+}
+
+/// Allow silence for short producer gaps without turning a stalled synthesis
+/// job into an unbounded silent playback. Real PCM resets the consecutive gap.
+class SpeechStreamGapGuard {
+  SpeechStreamGapGuard({this.maxSilenceMicros = defaultMaxSilenceMicros}) {
+    if (maxSilenceMicros <= 0 || maxSilenceMicros > defaultMaxSilenceMicros) {
+      throw ArgumentError('Invalid bounded streaming gap limit.');
+    }
+  }
+  static const defaultMaxSilenceMicros = 1500000;
+  final int maxSilenceMicros;
+  int _silenceMicros = 0;
+  int get silenceMicros => _silenceMicros;
+
+  bool addSilence(int micros) {
+    if (micros <= 0 || _silenceMicros + micros > maxSilenceMicros) {
+      return false;
+    }
+    _silenceMicros += micros;
+    return true;
+  }
+
+  void addAudio() {
+    _silenceMicros = 0;
+  }
+}
+
+/// Capability-gated state machine for `speech_stream_v1`. A validated
+/// decision, negotiation, microphone handoff and device readiness must occur
+/// before any frame is recorded. Padding counts toward the wire sample total.
 class SpeechStreamDelivery {
   SpeechStreamDelivery({required this.id, this.maxSamples = 24000 * 12}) {
     if (!RegExp(r'^[0-9a-f]{1,32}$').hasMatch(id) ||
@@ -33,6 +121,7 @@ class SpeechStreamDelivery {
       throw ArgumentError('Invalid bounded streamed speech delivery.');
     }
   }
+  static const maxChunks = 32;
   final String id;
   final int maxSamples;
   int _samples = 0;

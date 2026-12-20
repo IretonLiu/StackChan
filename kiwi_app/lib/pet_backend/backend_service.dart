@@ -173,6 +173,12 @@ class PhoneBackend implements PhoneBackendStatus {
         tts: tts,
         llm: llm,
         readApiKey: vault.read,
+        // Enable negotiated streaming by default; the build define is an
+        // explicit rollback switch, not an opt-in requirement.
+        streamingEnabled: const bool.fromEnvironment(
+          'KIWI_SPEECH_STREAM',
+          defaultValue: true,
+        ),
         // Comparison and primary modes are opt-in developer builds. The
         // primary mode never silently falls back to another recognizer.
         whisperShadow:

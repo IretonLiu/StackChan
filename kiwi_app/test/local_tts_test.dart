@@ -346,6 +346,30 @@ void main() {
     },
   );
 
+  test('stream PCM preserves modulation phase across native chunks', () async {
+    final speech = await speechDecision();
+    final samples = Float32List.fromList(List.filled(600, 0.2));
+    final tts = LocalTts(
+      modelDirectory: '/unused',
+      speakerId: 27,
+      verifyModels: false,
+      robotStrength: 10,
+      speechGain: 1,
+      runner: (_, _, _, _) async => TtsWaveform(samples, 24000),
+      streamRunner: (_, _, _, _) => Stream.fromIterable([
+        TtsWaveform(Float32List.fromList(samples.sublist(0, 271)), 24000),
+        TtsWaveform(Float32List.fromList(samples.sublist(271)), 24000),
+      ]),
+    );
+    try {
+      final whole = await tts.synthesize(speech);
+      final chunks = await tts.synthesizePcmChunks(speech).toList();
+      expect(chunks.expand((c) => c).toList(), whole);
+    } finally {
+      tts.close();
+    }
+  });
+
   test('higher opt-in gain is still limited by waveform peaks', () async {
     final speech = await speechDecision();
     final tts = LocalTts(

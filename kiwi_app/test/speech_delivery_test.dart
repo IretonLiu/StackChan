@@ -24,6 +24,59 @@ void main() {
     expect(() => pacer.delayAfterFrameMicros(3, 500000), throwsArgumentError);
   });
 
+  test('stream buffer packs chunks and pads a short boundary frame', () {
+    final buffer = SpeechStreamBuffer();
+    buffer.add(Uint8List.fromList([1, 2, 3, 4]));
+    final frame = buffer.nextFrame()!;
+    expect(frame.pcm.length, 960);
+    expect(frame.pcm.sublist(0, 4), [1, 2, 3, 4]);
+    expect(frame.pcm.sublist(4).every((byte) => byte == 0), isTrue);
+    expect(frame.paddingBytes, 956);
+    expect(buffer.hasAudio, isFalse);
+    buffer.finish();
+    expect(buffer.nextFrame(), isNull);
+  });
+
+  test('stream buffer keeps queued audio bounded and exact at end', () {
+    final buffer = SpeechStreamBuffer();
+    final audio = Uint8List.fromList(List.generate(1000, (i) => i % 256));
+    buffer.add(audio);
+    final first = buffer.nextFrame()!;
+    expect(first.pcm.sublist(0, 960), audio.sublist(0, 960));
+    buffer.finish();
+    final last = buffer.nextFrame()!;
+    expect(last.pcm, audio.sublist(960));
+    expect(last.paddingBytes, 0);
+    expect(buffer.nextFrame(), isNull);
+    expect(() => buffer.add(Uint8List(2)), throwsFormatException);
+  });
+
+  test('stream buffer rejects a malformed chunk or excess event count', () {
+    final buffer = SpeechStreamBuffer();
+    expect(() => buffer.add(Uint8List(0)), throwsFormatException);
+    expect(() => buffer.add(Uint8List(3)), throwsFormatException);
+    final full = SpeechStreamBuffer();
+    for (var i = 0; i < SpeechStreamDelivery.maxChunks; i++) {
+      full.add(Uint8List(960));
+    }
+    expect(() => full.add(Uint8List(2)), throwsFormatException);
+  });
+
+  test('gap guard allows bounded silence and resets on audio', () {
+    final gap = SpeechStreamGapGuard(maxSilenceMicros: 40000);
+    expect(gap.addSilence(20000), isTrue);
+    expect(gap.addSilence(20000), isTrue);
+    expect(gap.addSilence(1), isFalse);
+    expect(gap.silenceMicros, 40000);
+    gap.addAudio();
+    expect(gap.silenceMicros, 0);
+    expect(gap.addSilence(20000), isTrue);
+    expect(
+      () => SpeechStreamGapGuard(maxSilenceMicros: 0),
+      throwsArgumentError,
+    );
+  });
+
   test('streaming requires readiness and exact bounded final count', () {
     final stream = SpeechStreamDelivery(id: 'abcd', maxSamples: 1000);
     expect(() => stream.recordFrame(Uint8List(960)), throwsStateError);

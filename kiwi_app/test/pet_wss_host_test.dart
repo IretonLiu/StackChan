@@ -324,6 +324,596 @@ void main() {
   );
 
   test(
+    'negotiated stream waits for readiness and sends before synthesis ends',
+    () async {
+      final engine = StreamingFakeEngine();
+      final host = await PetWssHost.start(
+        address: InternetAddress.loopbackIPv4,
+        port: 0,
+        tls: serverTls(),
+        identity: identity(),
+        engine: engine,
+      );
+      final client = trustedClient();
+      final socket = await WebSocket.connect(
+        'wss://127.0.0.1:${host.port}/v1/pet',
+        customClient: client,
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      final messages = StreamIterator(socket);
+      Future<dynamic> next() async {
+        expect(
+          await messages.moveNext().timeout(const Duration(seconds: 3)),
+          isTrue,
+        );
+        final value = messages.current;
+        return value is String ? jsonDecode(value) : value;
+      }
+
+      try {
+        await next();
+        socket.add(
+          jsonEncode({
+            'type': 'pet.hello',
+            'fw_version': '1',
+            'protocol_versions': [2],
+            'caps': ['speech_v1', 'speech_stream_v1'],
+          }),
+        );
+        expect((await next())['type'], 'hello.ready');
+        socket.add(jsonEncode({'type': 'stream.start'}));
+        expect((await next())['type'], 'stream.ready');
+        socket.add(Uint8List(1920));
+        expect(await next(), {'type': 'session.end', 'reason': 'speech'});
+        expect(engine.sourceStarted.isCompleted, isFalse);
+        socket.add(jsonEncode({'type': 'stream.stop'}));
+        expect(await next(), {'type': 'stream.stopped'});
+        final prepare = await next() as Map<String, dynamic>;
+        expect(prepare['type'], 'speech.stream.prepare');
+        expect(prepare['max_samples'], 288000);
+        expect(engine.sourceStarted.isCompleted, isFalse);
+        socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
+        await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
+        engine.source.add(Uint8List(1000));
+        expect((await next() as List<int>).length, 960);
+        // The first frame was sent before the second chunk existed.
+        engine.source.add(Uint8List(1000));
+        unawaited(engine.source.close());
+        expect((await next() as List<int>).length, 960);
+        expect((await next() as List<int>).length, 80);
+        expect(await next(), {
+          'type': 'speech.stream.end',
+          'id': prepare['id'],
+          'samples': 1000,
+        });
+        socket.add(
+          jsonEncode({
+            'type': 'speech.done',
+            'id': prepare['id'],
+            'status': 'completed',
+          }),
+        );
+        expect(
+          await engine.playback.future.timeout(const Duration(seconds: 3)),
+          isTrue,
+        );
+      } finally {
+        await messages.cancel();
+        await socket.close();
+        client.close(force: true);
+        await host.close();
+      }
+    },
+  );
+
+  test('stream capability absent retains complete PCM fallback', () async {
+    final engine = StreamingFakeEngine();
+    final host = await PetWssHost.start(
+      address: InternetAddress.loopbackIPv4,
+      port: 0,
+      tls: serverTls(),
+      identity: identity(),
+      engine: engine,
+    );
+    final client = trustedClient();
+    final socket = await WebSocket.connect(
+      'wss://127.0.0.1:${host.port}/v1/pet',
+      customClient: client,
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    final messages = StreamIterator(socket);
+    Future<dynamic> next() async {
+      expect(
+        await messages.moveNext().timeout(const Duration(seconds: 3)),
+        isTrue,
+      );
+      final value = messages.current;
+      return value is String ? jsonDecode(value) : value;
+    }
+
+    try {
+      await next();
+      socket.add(
+        jsonEncode({
+          'type': 'pet.hello',
+          'fw_version': '1',
+          'protocol_versions': [2],
+          'caps': ['speech_v1'],
+        }),
+      );
+      await next();
+      socket.add(jsonEncode({'type': 'stream.start'}));
+      await next();
+      socket.add(Uint8List(1920));
+      expect(await next(), {'type': 'session.end', 'reason': 'speech'});
+      socket.add(jsonEncode({'type': 'stream.stop'}));
+      await next();
+      final prepare = await next() as Map<String, dynamic>;
+      expect(prepare['type'], 'speech.prepare');
+      expect(engine.sourceStarted.isCompleted, isFalse);
+      socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
+      expect((await next() as List<int>).length, 960);
+      expect((await next() as List<int>).length, 960);
+      expect(await next(), {'type': 'speech.end', 'id': prepare['id']});
+      socket.add(
+        jsonEncode({
+          'type': 'speech.done',
+          'id': prepare['id'],
+          'status': 'completed',
+        }),
+      );
+      expect(
+        await engine.playback.future.timeout(const Duration(seconds: 3)),
+        isTrue,
+      );
+    } finally {
+      await messages.cancel();
+      await socket.close();
+      client.close(force: true);
+      await host.close();
+    }
+  });
+
+  test('streaming busy result never starts the producer', () async {
+    final engine = StreamingFakeEngine();
+    final host = await PetWssHost.start(
+      address: InternetAddress.loopbackIPv4,
+      port: 0,
+      tls: serverTls(),
+      identity: identity(),
+      engine: engine,
+    );
+    final client = trustedClient();
+    final socket = await WebSocket.connect(
+      'wss://127.0.0.1:${host.port}/v1/pet',
+      customClient: client,
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    final messages = StreamIterator(socket);
+    Future<dynamic> next() async {
+      expect(
+        await messages.moveNext().timeout(const Duration(seconds: 3)),
+        isTrue,
+      );
+      final value = messages.current;
+      return value is String ? jsonDecode(value) : value;
+    }
+
+    try {
+      await next();
+      socket.add(
+        jsonEncode({
+          'type': 'pet.hello',
+          'fw_version': '1',
+          'protocol_versions': [2],
+          'caps': ['speech_v1', 'speech_stream_v1'],
+        }),
+      );
+      await next();
+      socket.add(jsonEncode({'type': 'stream.start'}));
+      await next();
+      socket.add(Uint8List(1920));
+      await next();
+      socket.add(jsonEncode({'type': 'stream.stop'}));
+      await next();
+      final prepare = await next() as Map<String, dynamic>;
+      expect(prepare['type'], 'speech.stream.prepare');
+      socket.add(
+        jsonEncode({
+          'type': 'speech.done',
+          'id': prepare['id'],
+          'status': 'busy',
+        }),
+      );
+      expect(
+        await engine.playback.future.timeout(const Duration(seconds: 3)),
+        isFalse,
+      );
+      expect(engine.sourceStarted.isCompleted, isFalse);
+      socket.add(jsonEncode({'type': 'ping'}));
+      expect(await next(), {'type': 'pong'});
+    } finally {
+      await messages.cancel();
+      await socket.close();
+      client.close(force: true);
+      await host.close();
+    }
+  });
+
+  test(
+    'stream producer failure cancels and never reports completion',
+    () async {
+      final engine = StreamingFakeEngine();
+      final host = await PetWssHost.start(
+        address: InternetAddress.loopbackIPv4,
+        port: 0,
+        tls: serverTls(),
+        identity: identity(),
+        engine: engine,
+      );
+      final client = trustedClient();
+      final socket = await WebSocket.connect(
+        'wss://127.0.0.1:${host.port}/v1/pet',
+        customClient: client,
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      final messages = StreamIterator(socket);
+      Future<dynamic> next() async {
+        expect(
+          await messages.moveNext().timeout(const Duration(seconds: 3)),
+          isTrue,
+        );
+        final value = messages.current;
+        return value is String ? jsonDecode(value) : value;
+      }
+
+      try {
+        await next();
+        socket.add(
+          jsonEncode({
+            'type': 'pet.hello',
+            'fw_version': '1',
+            'protocol_versions': [2],
+            'caps': ['speech_v1', 'speech_stream_v1'],
+          }),
+        );
+        await next();
+        socket.add(jsonEncode({'type': 'stream.start'}));
+        await next();
+        socket.add(Uint8List(1920));
+        await next();
+        socket.add(jsonEncode({'type': 'stream.stop'}));
+        await next();
+        final prepare = await next() as Map<String, dynamic>;
+        socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
+        await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
+        engine.source.add(Uint8List(960));
+        expect((await next() as List<int>).length, 960);
+        engine.source.addError(StateError('synthetic failure'));
+        expect(await next(), {'type': 'speech.cancel', 'id': prepare['id']});
+        expect(
+          await messages.moveNext().timeout(const Duration(seconds: 3)),
+          isFalse,
+        );
+        expect(engine.playback.isCompleted, isFalse);
+      } finally {
+        await messages.cancel();
+        await socket.close();
+        client.close(force: true);
+        await host.close();
+      }
+    },
+  );
+
+  test('stream source event count is bounded even for tiny chunks', () async {
+    final engine = StreamingFakeEngine();
+    final host = await PetWssHost.start(
+      address: InternetAddress.loopbackIPv4,
+      port: 0,
+      tls: serverTls(),
+      identity: identity(),
+      engine: engine,
+    );
+    final client = trustedClient();
+    final socket = await WebSocket.connect(
+      'wss://127.0.0.1:${host.port}/v1/pet',
+      customClient: client,
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    final messages = StreamIterator(socket);
+    Future<dynamic> next() async {
+      expect(
+        await messages.moveNext().timeout(const Duration(seconds: 3)),
+        isTrue,
+      );
+      final value = messages.current;
+      return value is String ? jsonDecode(value) : value;
+    }
+
+    try {
+      await next();
+      socket.add(
+        jsonEncode({
+          'type': 'pet.hello',
+          'fw_version': '1',
+          'protocol_versions': [2],
+          'caps': ['speech_v1', 'speech_stream_v1'],
+        }),
+      );
+      await next();
+      socket.add(jsonEncode({'type': 'stream.start'}));
+      await next();
+      socket.add(Uint8List(1920));
+      await next();
+      socket.add(jsonEncode({'type': 'stream.stop'}));
+      await next();
+      final prepare = await next() as Map<String, dynamic>;
+      socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
+      await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
+      for (var i = 0; i < 33; i++) {
+        engine.source.add(Uint8List(2));
+      }
+      expect(await next(), {'type': 'speech.cancel', 'id': prepare['id']});
+      expect(
+        await messages.moveNext().timeout(const Duration(seconds: 3)),
+        isFalse,
+      );
+      expect(engine.playback.isCompleted, isFalse);
+    } finally {
+      await messages.cancel();
+      await socket.close();
+      client.close(force: true);
+      await host.close();
+    }
+  });
+
+  test(
+    'streaming disconnect cancels the source without reporting completion',
+    () async {
+      final engine = StreamingFakeEngine();
+      final host = await PetWssHost.start(
+        address: InternetAddress.loopbackIPv4,
+        port: 0,
+        tls: serverTls(),
+        identity: identity(),
+        engine: engine,
+      );
+      final client = trustedClient();
+      final socket = await WebSocket.connect(
+        'wss://127.0.0.1:${host.port}/v1/pet',
+        customClient: client,
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      final messages = StreamIterator(socket);
+      Future<dynamic> next() async {
+        expect(
+          await messages.moveNext().timeout(const Duration(seconds: 3)),
+          isTrue,
+        );
+        final value = messages.current;
+        return value is String ? jsonDecode(value) : value;
+      }
+
+      try {
+        await next();
+        socket.add(
+          jsonEncode({
+            'type': 'pet.hello',
+            'fw_version': '1',
+            'protocol_versions': [2],
+            'caps': ['speech_v1', 'speech_stream_v1'],
+          }),
+        );
+        await next();
+        socket.add(jsonEncode({'type': 'stream.start'}));
+        await next();
+        socket.add(Uint8List(1920));
+        await next();
+        socket.add(jsonEncode({'type': 'stream.stop'}));
+        await next();
+        final prepare = await next() as Map<String, dynamic>;
+        socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
+        await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
+        engine.source.add(Uint8List(960));
+        expect((await next() as List<int>).length, 960);
+        await messages.cancel();
+        await socket.close();
+        await engine.sourceCancelled.future.timeout(const Duration(seconds: 3));
+        expect(engine.playback.isCompleted, isFalse);
+      } finally {
+        await messages.cancel();
+        await socket.close();
+        client.close(force: true);
+        await host.close();
+      }
+    },
+  );
+
+  test(
+    'late synthesis chunks are padded with bounded silence at frame pace',
+    () async {
+      final engine = StreamingFakeEngine();
+      final host = await PetWssHost.start(
+        address: InternetAddress.loopbackIPv4,
+        port: 0,
+        tls: serverTls(),
+        identity: identity(),
+        engine: engine,
+      );
+      final client = trustedClient();
+      final socket = await WebSocket.connect(
+        'wss://127.0.0.1:${host.port}/v1/pet',
+        customClient: client,
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      final messages = StreamIterator(socket);
+      Future<dynamic> next() async {
+        expect(
+          await messages.moveNext().timeout(const Duration(seconds: 3)),
+          isTrue,
+        );
+        final value = messages.current;
+        return value is String ? jsonDecode(value) : value;
+      }
+
+      try {
+        await next();
+        socket.add(
+          jsonEncode({
+            'type': 'pet.hello',
+            'fw_version': '1',
+            'protocol_versions': [2],
+            'caps': ['speech_v1', 'speech_stream_v1'],
+          }),
+        );
+        await next();
+        socket.add(jsonEncode({'type': 'stream.start'}));
+        await next();
+        socket.add(Uint8List(1920));
+        await next();
+        socket.add(jsonEncode({'type': 'stream.stop'}));
+        await next();
+        final prepare = await next() as Map<String, dynamic>;
+        expect(prepare['type'], 'speech.stream.prepare');
+        socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
+        await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
+        engine.source.add(Uint8List.fromList(List.filled(960, 0x11)));
+        expect(
+          (await next() as List<int>).every((byte) => byte == 0x11),
+          isTrue,
+        );
+        // Leave the producer quiet for several audio frames. The wire must keep
+        // receiving 20 ms frames rather than waiting for the next chunk.
+        final releaseLateChunk = Future<void>.delayed(
+          const Duration(milliseconds: 120),
+          () {
+            engine.source.add(Uint8List.fromList(List.filled(960, 0x22)));
+            unawaited(engine.source.close());
+          },
+        );
+        var silentFrames = 0;
+        var sawSecondAudio = false;
+        var totalFrames = 1;
+        while (true) {
+          final item = await next();
+          if (item is List<int>) {
+            expect(item.length, 960);
+            totalFrames++;
+            if (item.every((byte) => byte == 0x11)) {
+              // First frame above; the second real chunk uses 0x22.
+              fail('Unexpected duplicate first chunk');
+            } else if (item.every((byte) => byte == 0x22)) {
+              sawSecondAudio = true;
+            } else {
+              expect(item.every((byte) => byte == 0), isTrue);
+              silentFrames++;
+            }
+            continue;
+          }
+          expect(sawSecondAudio, isTrue);
+          expect(silentFrames, greaterThanOrEqualTo(2));
+          expect(item, {
+            'type': 'speech.stream.end',
+            'id': prepare['id'],
+            'samples': (silentFrames + 2) * 480,
+          });
+          break;
+        }
+        socket.add(
+          jsonEncode({
+            'type': 'speech.done',
+            'id': prepare['id'],
+            'status': 'completed',
+          }),
+        );
+        await releaseLateChunk;
+        expect(
+          await engine.playback.future.timeout(const Duration(seconds: 3)),
+          isTrue,
+        );
+        expect(totalFrames, silentFrames + 2);
+      } finally {
+        await messages.cancel();
+        await socket.close();
+        client.close(force: true);
+        await host.close();
+      }
+    },
+  );
+
+  test('stalled synthesis cancels after bounded silence', () async {
+    final engine = StreamingFakeEngine();
+    final host = await PetWssHost.start(
+      address: InternetAddress.loopbackIPv4,
+      port: 0,
+      tls: serverTls(),
+      identity: identity(),
+      engine: engine,
+    );
+    final client = trustedClient();
+    final socket = await WebSocket.connect(
+      'wss://127.0.0.1:${host.port}/v1/pet',
+      customClient: client,
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    final messages = StreamIterator(socket);
+    Future<dynamic> next() async {
+      expect(
+        await messages.moveNext().timeout(const Duration(seconds: 3)),
+        isTrue,
+      );
+      final value = messages.current;
+      return value is String ? jsonDecode(value) : value;
+    }
+
+    try {
+      await next();
+      socket.add(
+        jsonEncode({
+          'type': 'pet.hello',
+          'fw_version': '1',
+          'protocol_versions': [2],
+          'caps': ['speech_v1', 'speech_stream_v1'],
+        }),
+      );
+      await next();
+      socket.add(jsonEncode({'type': 'stream.start'}));
+      await next();
+      socket.add(Uint8List(1920));
+      await next();
+      socket.add(jsonEncode({'type': 'stream.stop'}));
+      await next();
+      final prepare = await next() as Map<String, dynamic>;
+      socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
+      await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
+      engine.source.add(Uint8List.fromList(List.filled(960, 0x11)));
+      expect((await next() as List<int>).every((byte) => byte == 0x11), isTrue);
+      var silenceFrames = 0;
+      while (true) {
+        final item = await next();
+        if (item is List<int>) {
+          expect(item.every((byte) => byte == 0), isTrue);
+          silenceFrames++;
+          continue;
+        }
+        expect(item, {'type': 'speech.cancel', 'id': prepare['id']});
+        break;
+      }
+      expect(silenceFrames, inInclusiveRange(60, 85));
+      expect(
+        await messages.moveNext().timeout(const Duration(seconds: 3)),
+        isFalse,
+      );
+      expect(engine.playback.isCompleted, isFalse);
+    } finally {
+      await messages.cancel();
+      await socket.close();
+      client.close(force: true);
+      await host.close();
+    }
+  });
+
+  test(
     'busy speaker never receives PCM and session remains responsive',
     () async {
       final engine = FakeTurnEngine();
@@ -1021,6 +1611,69 @@ void main() {
       await host.close();
     }
   });
+}
+
+class StreamingFakeEngine
+    implements
+        PetTurnEngine,
+        PetSpeechHandoffSink,
+        PetStreamingSpeechSink,
+        PetCapabilitySink,
+        PetConversationLifecycle {
+  late final source = StreamController<Uint8List>(
+    onCancel: () {
+      if (!sourceCancelled.isCompleted) sourceCancelled.complete();
+    },
+  );
+  final sourceStarted = Completer<void>();
+  final sourceCancelled = Completer<void>();
+  final playback = Completer<bool>();
+  bool enabled = true;
+  Set<String> caps = {};
+  void Function()? handoff;
+  bool Function(SpeechPcmSource)? sink;
+  @override
+  bool get canListen => true;
+  @override
+  bool get endCaptureRequested => false;
+  @override
+  Future<void> startTurn() async {}
+  @override
+  Future<TurnFrameResult> addFrame(Uint8List frame) async =>
+      TurnFrameResult.completed(() async {
+        if (enabled &&
+            caps.contains('speech_v1') &&
+            caps.contains('speech_stream_v1') &&
+            (sink?.call(() {
+                  if (!sourceStarted.isCompleted) sourceStarted.complete();
+                  return source.stream;
+                }) ??
+                false)) {
+          handoff?.call();
+          return null;
+        }
+        return Uint8List(1920);
+      });
+  @override
+  void setSpeechHandoff(void Function()? callback) => handoff = callback;
+  @override
+  void setStreamingSpeechSink(bool Function(SpeechPcmSource)? callback) =>
+      sink = callback;
+  @override
+  void setCapabilities(Set<String> capabilities) => caps = capabilities;
+  @override
+  void speechCompleted(bool completed) {
+    if (!playback.isCompleted) playback.complete(completed);
+  }
+
+  @override
+  void resetConversation() {}
+  @override
+  Future<void> cancelTurn() async {}
+  @override
+  Future<void> close() async {
+    if (!source.isClosed) await source.close();
+  }
 }
 
 class SlowStartEngine implements PetTurnEngine {

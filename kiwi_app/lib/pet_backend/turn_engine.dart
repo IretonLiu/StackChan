@@ -27,6 +27,15 @@ abstract interface class PetSpeechHandoffSink {
   void setSpeechHandoff(void Function()? callback);
 }
 
+/// A factory starts bounded PCM generation only after the peer is ready.
+typedef SpeechPcmSource = Stream<Uint8List> Function();
+
+/// Optional validated-speech handoff. Returning false leaves the caller on the
+/// complete-PCM fallback; the source must not be started before readiness.
+abstract interface class PetStreamingSpeechSink {
+  void setStreamingSpeechSink(bool Function(SpeechPcmSource source)? callback);
+}
+
 /// Receive only the capabilities negotiated from the current device session.
 abstract interface class PetCapabilitySink {
   void setCapabilities(Set<String> capabilities);

@@ -173,54 +173,62 @@ class LocalTts {
           wave.samples.length > maxSamples) {
         throw const FormatException('Invalid bounded TTS waveform.');
       }
-      final pcm = ByteData(wave.samples.length * 2);
-      final amount = robotStrength / 100.0;
-      var peak = 0, clipped = 0;
-      for (var i = 0; i < wave.samples.length; i++) {
-        final sample = wave.samples[i];
-        if (!sample.isFinite) {
-          throw const FormatException('Invalid TTS sample.');
-        }
-        final modulation =
-            (1 - amount) + amount * math.cos(i * 2 * math.pi * 55 / sampleRate);
-        // No automatic loudness boost: saturate only to protect PCM conversion.
-        final raw = (sample * modulation * 32767).round();
-        if (raw < -32768 || raw > 32767) clipped++;
-        final value = raw.clamp(-32768, 32767);
-        final magnitude = value.abs();
-        if (magnitude > peak) peak = magnitude;
-        pcm.setInt16(i * 2, value, Endian.little);
-      }
-      // Increase quiet test speech conservatively while keeping at least 15%
-      // digital peak headroom. Never attenuate a naturally hot waveform.
-      // This is not an acoustic volume limiter; firmware gain must not stack.
-      final gain = peak == 0
-          ? 1.0
-          : math.min(speechGain, math.max(1.0, 27852.0 / peak));
-      var sumSquares = 0.0, outputPeak = 0;
-      for (var i = 0; i < wave.samples.length; i++) {
-        final value = (pcm.getInt16(i * 2, Endian.little) * gain).round();
-        pcm.setInt16(i * 2, value, Endian.little);
-        final magnitude = value.abs();
-        if (magnitude > outputPeak) outputPeak = magnitude;
-        sumSquares += value * value;
-      }
-      // Aggregate output levels only: no speech samples or text are retained.
-      debugPrint(
-        'KIWI_TTS_LEVEL: rms=${math.sqrt(sumSquares / wave.samples.length).round()} '
-        'peak=$outputPeak clipped_samples=$clipped samples=${wave.samples.length} '
-        'gain=${gain.toStringAsFixed(2)}',
-      );
-      return pcm.buffer.asUint8List();
+      return _encodePcm(wave.samples, sampleOffset: 0);
     } finally {
       _busy = false;
     }
   }
 
-  /// Experimental sentence-chunk source. This does not perform playback or
-  /// convert gain/modulation and is not connected to the device protocol yet.
-  /// At most [maxSamples] are emitted. Cancellation discards late chunks but
-  /// keeps the engine busy until the native callback actually finishes.
+  /// Encode a bounded native chunk while preserving modulation phase. For
+  /// streaming, the peak limiter operates per chunk because future peaks are
+  /// unknown; this may produce different loudness from full-utterance PCM.
+  Uint8List _encodePcm(Float32List samples, {required int sampleOffset}) {
+    final pcm = ByteData(samples.length * 2);
+    final amount = robotStrength / 100.0;
+    var peak = 0, clipped = 0;
+    for (var i = 0; i < samples.length; i++) {
+      final sample = samples[i];
+      if (!sample.isFinite) {
+        throw const FormatException('Invalid TTS sample.');
+      }
+      final modulation =
+          (1 - amount) +
+          amount * math.cos((i + sampleOffset) * 2 * math.pi * 55 / sampleRate);
+      // No automatic loudness boost: saturate only to protect PCM conversion.
+      final raw = (sample * modulation * 32767).round();
+      if (raw < -32768 || raw > 32767) clipped++;
+      final value = raw.clamp(-32768, 32767);
+      final magnitude = value.abs();
+      if (magnitude > peak) peak = magnitude;
+      pcm.setInt16(i * 2, value, Endian.little);
+    }
+    // Increase quiet test speech conservatively while keeping at least 15%
+    // digital peak headroom. Never attenuate a naturally hot waveform.
+    // This is not an acoustic volume limiter; firmware gain must not stack.
+    final gain = peak == 0
+        ? 1.0
+        : math.min(speechGain, math.max(1.0, 27852.0 / peak));
+    var sumSquares = 0.0, outputPeak = 0;
+    for (var i = 0; i < samples.length; i++) {
+      final value = (pcm.getInt16(i * 2, Endian.little) * gain).round();
+      pcm.setInt16(i * 2, value, Endian.little);
+      final magnitude = value.abs();
+      if (magnitude > outputPeak) outputPeak = magnitude;
+      sumSquares += value * value;
+    }
+    // Aggregate output levels only: no speech samples or text are retained.
+    debugPrint(
+      'KIWI_TTS_LEVEL: rms=${math.sqrt(sumSquares / samples.length).round()} '
+      'peak=$outputPeak clipped_samples=$clipped samples=${samples.length} '
+      'gain=${gain.toStringAsFixed(2)}',
+    );
+    return pcm.buffer.asUint8List();
+  }
+
+  /// Raw sentence-chunk source used by the negotiated streaming session.
+  /// Does not play audio or apply gain/modulation; [synthesizePcmChunks] does
+  /// the PCM conversion. At most [maxSamples] are emitted. Cancellation
+  /// discards late chunks but keeps the engine busy until native completion.
   Stream<TtsWaveform> synthesizeChunks(PetDecision decision) {
     if (_closed || _busy || _workerStartFailed) {
       return Stream.error(StateError('TTS is unavailable or busy.'));
@@ -307,6 +315,16 @@ class LocalTts {
 
     unawaited(run());
     return controller.stream;
+  }
+
+  /// Convert streamed callbacks to PCM without playing them. The caller must
+  /// reframe across callback boundaries and enforce the device handshake.
+  Stream<Uint8List> synthesizePcmChunks(PetDecision decision) async* {
+    var offset = 0;
+    await for (final wave in synthesizeChunks(decision)) {
+      yield _encodePcm(wave.samples, sampleOffset: offset);
+      offset += wave.samples.length;
+    }
   }
 
   void cancel() {
