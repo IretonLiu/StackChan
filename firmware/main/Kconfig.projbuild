@@ -78,13 +78,15 @@ config PET_POC_MDNS_DISCOVERY
         Disable this option explicitly to restore the configured static host.
 
 config PET_POC_SPEECH_STREAM
-    bool "Experimental bounded streamed speech playback"
+    bool "Bounded streamed speech playback"
     depends on PET_POC_SERVER
-    default n
+    default y
     help
-        Advertise speech_stream_v1 only for supervised integration testing.
+        Negotiate speech_stream_v1 alongside speech_v1. Capability is still
+        explicit on the wire, so legacy peers continue using complete PCM.
         Audio ownership, device readiness, bounded samples and cancellation
-        remain device-authoritative. Leave disabled until end-to-end tested.
+        remain device-authoritative. Disable explicitly to force complete-PCM
+        fallback for that device.
 
 config PET_POC_SERVER_TLS_NAME
     string "Expected phone TLS DNS identity"
