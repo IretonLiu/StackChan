@@ -1,5 +1,27 @@
 import 'dart:typed_data';
 
+/// Pace against a monotonic audio timeline, not a fresh 20 ms delay after
+/// every send. Event-loop overhead must not accumulate across an utterance.
+/// Bound catch-up after a stall to avoid an unbounded burst into the socket.
+class SpeechPacer {
+  static const maxCatchUpMicros = 60000;
+  int _deadlineMicros = 0;
+
+  int delayAfterFrameMicros(int bytes, int elapsedMicros) {
+    if (bytes <= 0 ||
+        bytes > SpeechDelivery.chunkBytes ||
+        bytes.isOdd ||
+        elapsedMicros < 0) {
+      throw ArgumentError('Invalid PCM pacing input.');
+    }
+    _deadlineMicros += bytes * 1000000 ~/ (SpeechDelivery.rate * 2);
+    final earliest = elapsedMicros - maxCatchUpMicros;
+    if (_deadlineMicros < earliest) _deadlineMicros = earliest;
+    final delay = _deadlineMicros - elapsedMicros;
+    return delay > 0 ? delay : 0;
+  }
+}
+
 /// The v1 device-authoritative handoff: this is a protocol state machine, not
 /// a speaker driver. The caller sends each returned message over an already
 /// authenticated connection, paces PCM at 20 ms per 960-byte frame and handles

@@ -4,6 +4,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kiwi_companion/pet_backend/speech_delivery.dart';
 
 void main() {
+  test('PCM pacing compensates per-frame scheduling overhead', () {
+    final pacer = SpeechPacer();
+    expect(pacer.delayAfterFrameMicros(960, 0), 20000);
+    expect(pacer.delayAfterFrameMicros(960, 21000), 19000);
+    expect(pacer.delayAfterFrameMicros(960, 41000), 19000);
+    // 80 bytes represent 1.667 ms, not a whole 20 ms frame.
+    expect(pacer.delayAfterFrameMicros(80, 60000), 1666);
+  });
+
+  test('PCM pacing bounds catch-up after a large stall', () {
+    final pacer = SpeechPacer();
+    expect(pacer.delayAfterFrameMicros(960, 0), 20000);
+    expect(pacer.delayAfterFrameMicros(960, 500000), 0);
+    expect(pacer.delayAfterFrameMicros(960, 500000), 0);
+    expect(pacer.delayAfterFrameMicros(960, 500000), 0);
+    expect(pacer.delayAfterFrameMicros(960, 500000), 0);
+    expect(pacer.delayAfterFrameMicros(960, 500000), 20000);
+    expect(() => pacer.delayAfterFrameMicros(3, 500000), throwsArgumentError);
+  });
+
   test('requires capture stop and readiness before any speaker frame', () {
     final speech = SpeechDelivery(id: 'abcd', pcm: Uint8List(2000));
     expect(() => speech.nextFrame(), throwsStateError);

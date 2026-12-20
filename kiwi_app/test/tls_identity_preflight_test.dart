@@ -107,6 +107,34 @@ void main() {
       throwsFormatException,
     );
   });
+  test('dynamic discovery rejects an IP certificate identity before reading credentials', () async {
+    final store = _TrackingStore();
+    final backend = PhoneBackend(
+      vault: OpenRouterKeyVault(store),
+      dynamicDiscovery: true,
+      settings: BackendSettings(
+        listenAddress: '192.168.0.5',
+        serverHostname: '192.168.0.5',
+        trustedCaPath: cert,
+        port: 8443,
+        certificatePath: cert,
+        privateKeyPath: key,
+        petDeviceId: 'pet-test',
+        petToken: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        asrDirectory: '/unused',
+        vadModelPath: '/unused',
+        vadSha256: '0' * 64,
+        ttsDirectory: '/unused',
+        openRouterPreset: '@preset/test',
+      ),
+    );
+    await backend.start();
+    expect(backend.running, isFalse);
+    expect(backend.error, contains('stable DNS certificate identity'));
+    expect(store.reads, 0);
+    await backend.stop();
+  });
+
   test(
     'backend refuses a hostname mismatch before reading credentials',
     () async {

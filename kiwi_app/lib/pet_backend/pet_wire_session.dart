@@ -37,8 +37,15 @@ class PetWireSession {
   StreamSubscription<dynamic>? _subscription;
   final Completer<void> _done = Completer<void>();
   Future<void> get done => _done.future;
-  Timer? _helloTimer, _helloDelay, _heartbeat, _stopTimer, _speechTimer;
+  Timer? _helloTimer,
+      _helloDelay,
+      _heartbeat,
+      _stopTimer,
+      _speechTimer,
+      _restTimer;
   final Stopwatch _clock = Stopwatch()..start();
+  Stopwatch? _responseTiming;
+  bool _speechOnsetLogged = false;
   final List<int> _reports = [];
   final Set<String> _pendingIntents = {};
   Set<String> _caps = {};
@@ -49,8 +56,10 @@ class PetWireSession {
   bool _pumping = false,
       _stopping = false,
       _captureStopped = false,
-      _processing = false;
+      _processing = false,
+      _pendingRest = false;
   int _generation = 0, _lastRefill = 0, _turnFrames = 0, _lastSpeechMs = 0;
+  int _captureStartMs = 0;
   static const _idleTimeoutMs = 60000;
   double _tokens = 50;
   Uint8List? _preparedPcm;
@@ -65,6 +74,19 @@ class PetWireSession {
     );
     if (engine is PetReactionSink) {
       (engine as PetReactionSink).setReactionSink(_expressReaction);
+    }
+    if (engine is PetSpeechHandoffSink) {
+      (engine as PetSpeechHandoffSink).setSpeechHandoff(() {
+        if (!_closed &&
+            _capturing &&
+            _processing &&
+            _caps.contains('speech_v1')) {
+          debugPrint(
+            'KIWI_TIMING: speech_handoff_ms=${_responseTiming?.elapsedMilliseconds ?? -1}',
+          );
+          _endCapture('speech', cancelEngine: false);
+        }
+      });
     }
     _helloTimer = Timer(
       const Duration(seconds: 10),
@@ -99,6 +121,12 @@ class PetWireSession {
 
   /// Sends a validated non-verbal reaction when the model selects one.
   void _expressReaction(PetDecision decision) {
+    if (decision.name == 'enter_rest') {
+      if (_caps.contains('rest') && _capturing && _processing) {
+        _pendingRest = true;
+      }
+      return;
+    }
     if (!_caps.contains('express')) return;
     final emotion = decision.emotion;
     if (emotion == null) return;
@@ -181,7 +209,9 @@ class PetWireSession {
       }
       _negotiated = true;
       _caps = Set<String>.from(parsed['caps'] as List);
-      _helloDelay?.cancel();
+      if (engine is PetCapabilitySink) {
+        (engine as PetCapabilitySink).setCapabilities(_caps);
+      }
       _helloDelay?.cancel();
       _helloTimer?.cancel();
       onPresence(true);
@@ -230,6 +260,8 @@ class PetWireSession {
           }.contains(parsed['status']) ||
           !_pendingIntents.remove(id)) {
         _fail(WebSocketStatus.unsupportedData);
+      } else if (_pendingRest) {
+        _tryPrepareSpeech();
       }
       return;
     }
@@ -267,6 +299,9 @@ class PetWireSession {
         return;
       }
       _speechTimer?.cancel();
+      debugPrint(
+        'KIWI_TIMING: speech_ready_ms=${_responseTiming?.elapsedMilliseconds ?? -1}',
+      );
       onActivity?.call('speaking');
       unawaited(_sendAudio(delivery, _generation));
       return;
@@ -286,6 +321,10 @@ class PetWireSession {
         return;
       }
       _speechTimer?.cancel();
+      debugPrint(
+        'KIWI_TIMING: speech_done_ms=${_responseTiming?.elapsedMilliseconds ?? -1} status=${parsed['status']}',
+      );
+      _responseTiming = null;
       _speech = null;
       if (engine is PetConversationLifecycle) {
         (engine as PetConversationLifecycle).speechCompleted(
@@ -300,6 +339,9 @@ class PetWireSession {
 
   void _startCapture() {
     if (_processing || !engine.canListen) {
+      _pendingRest = false;
+      _restTimer?.cancel();
+      _restTimer = null;
       _generation++;
       _processing = false;
       _preparedPcm = null;
@@ -312,13 +354,19 @@ class PetWireSession {
     }
     _generation++;
     final generation = _generation;
+    _pendingRest = false;
+    _restTimer?.cancel();
+    _restTimer = null;
     _capturing = true;
     _captureStopped = false;
     _vadReady = false;
     _turnFrames = 0;
+    _speechOnsetLogged = false;
+    _responseTiming = null;
     _frames.clear();
     _tokens = 50;
     _lastRefill = _clock.elapsedMilliseconds;
+    _captureStartMs = _lastRefill;
     _lastSpeechMs = _lastRefill;
     debugPrint('KIWI_TURN: capture started');
     unawaited(_startVad(generation));
@@ -382,10 +430,19 @@ class PetWireSession {
           generation == _generation) {
         final result = await engine.addFrame(_frames.removeFirst());
         if (_closed || !_capturing || generation != _generation) return;
-        if (result.speechDetected) _lastSpeechMs = _clock.elapsedMilliseconds;
+        if (result.speechDetected) {
+          _lastSpeechMs = _clock.elapsedMilliseconds;
+          if (!_speechOnsetLogged) {
+            _speechOnsetLogged = true;
+            debugPrint(
+              'KIWI_TIMING: vad_onset_since_capture_ms=${_clock.elapsedMilliseconds - _captureStartMs}',
+            );
+          }
+        }
         final processing = result.processing;
         if (processing != null) {
           debugPrint('KIWI_TURN: speech end after $_turnFrames frames');
+          _responseTiming = Stopwatch()..start();
           _processing = true;
           _vadReady = false;
           _frames.clear();
@@ -416,6 +473,7 @@ class PetWireSession {
     _send({'type': 'session.end', 'reason': reason});
     _armStopTimeout();
     if (cancelEngine) {
+      _pendingRest = false;
       _generation++;
       unawaited(engine.cancelTurn().catchError((Object _) {}));
     }
@@ -437,9 +495,11 @@ class PetWireSession {
       final pcm = await processing.timeout(const Duration(seconds: 60));
       debugPrint('KIWI_TURN: turn finished pcm_bytes=${pcm?.length ?? 0}');
       if (_closed || generation != _generation) return;
-      if (pcm != null) {
+      if (_pendingRest) {
+        _endCapture('rest', cancelEngine: false);
+      } else if (pcm != null) {
         _preparedPcm = pcm;
-        _endCapture('speech', cancelEngine: false);
+        if (_capturing) _endCapture('speech', cancelEngine: false);
       } else if (engine is PetConversationLifecycle &&
           (engine as PetConversationLifecycle).endCaptureRequested) {
         _endCapture('conversation_end', cancelEngine: false);
@@ -455,6 +515,7 @@ class PetWireSession {
         _processing = false;
         if (_capturing) {
           _turnFrames = 0;
+          _speechOnsetLogged = false;
           _lastSpeechMs = _clock.elapsedMilliseconds;
           unawaited(_startVad(generation, resume: true));
         } else {
@@ -466,6 +527,40 @@ class PetWireSession {
 
   void _tryPrepareSpeech() {
     if (_closed || !_captureStopped || _processing || _speech != null) return;
+    if (_pendingRest) {
+      if (_pendingIntents.isNotEmpty) {
+        _restTimer ??= Timer(const Duration(seconds: 3), () {
+          _restTimer = null;
+          _pendingRest = false;
+          debugPrint(
+            'KIWI_TURN: rest cancelled; previous intent not acknowledged',
+          );
+        });
+        return;
+      }
+      _restTimer?.cancel();
+      _restTimer = null;
+      _pendingRest = false;
+      if (!_caps.contains('rest')) return;
+      final random = Random.secure();
+      final id = List.generate(
+        8,
+        (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
+      if (_pendingIntents.length >= 16) {
+        _pendingIntents.remove(_pendingIntents.first);
+      }
+      _pendingIntents.add(id);
+      _send({
+        'type': 'pet.intent',
+        'version': 2,
+        'id': id,
+        'ttl_ms': 3000,
+        'action': {'name': 'rest'},
+      });
+      debugPrint('KIWI_TURN: rest intent sent after capture stopped');
+      return;
+    }
     final pcm = _preparedPcm;
     _preparedPcm = null;
     if (pcm == null || !_caps.contains('speech_v1')) {
@@ -501,6 +596,9 @@ class PetWireSession {
   }
 
   Future<void> _sendAudio(SpeechDelivery delivery, int generation) async {
+    var firstFrame = true, bytesSent = 0;
+    final clock = Stopwatch()..start();
+    final pacer = SpeechPacer();
     try {
       while (!_closed &&
           generation == _generation &&
@@ -513,7 +611,18 @@ class PetWireSession {
           return;
         }
         socket.add(frame);
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        if (firstFrame) {
+          firstFrame = false;
+          debugPrint(
+            'KIWI_TIMING: first_pcm_sent_ms=${_responseTiming?.elapsedMilliseconds ?? -1}',
+          );
+        }
+        bytesSent += frame.length;
+        final delay = pacer.delayAfterFrameMicros(
+          frame.length,
+          clock.elapsedMicroseconds,
+        );
+        await Future<void>.delayed(Duration(microseconds: delay));
       }
       if (_closed ||
           generation != _generation ||
@@ -521,6 +630,10 @@ class PetWireSession {
           delivery.phase != SpeechPhase.sending) {
         return;
       }
+      debugPrint(
+        'KIWI_TIMING: pcm_send_ms=${clock.elapsedMilliseconds} '
+        'pcm_audio_ms=${bytesSent * 1000 ~/ (SpeechDelivery.rate * 2)}',
+      );
       _send(delivery.end());
       _speechTimer = Timer(
         const Duration(seconds: 15),
@@ -535,6 +648,9 @@ class PetWireSession {
     if (engine is PetReactionSink) {
       (engine as PetReactionSink).setReactionSink(null);
     }
+    if (engine is PetSpeechHandoffSink) {
+      (engine as PetSpeechHandoffSink).setSpeechHandoff(null);
+    }
     if (_closed) return;
     _closed = true;
     _generation++;
@@ -542,6 +658,10 @@ class PetWireSession {
       (engine as PetConversationLifecycle).resetConversation();
     }
     _pendingIntents.clear();
+    _pendingRest = false;
+    if (engine is PetCapabilitySink) {
+      (engine as PetCapabilitySink).setCapabilities(const {});
+    }
     _frames.clear();
     _preparedPcm = null;
     _helloTimer?.cancel();
@@ -549,6 +669,7 @@ class PetWireSession {
     _heartbeat?.cancel();
     _stopTimer?.cancel();
     _speechTimer?.cancel();
+    _restTimer?.cancel();
     _speech?.cancel();
     _speech = null;
     onPresence(false);

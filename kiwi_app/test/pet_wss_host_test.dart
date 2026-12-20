@@ -459,6 +459,86 @@ void main() {
     },
   );
 
+  test('rest intent is delivered only after capture stops', () async {
+    final engine = ReactionEngine();
+    final host = await PetWssHost.start(
+      address: InternetAddress.loopbackIPv4,
+      port: 0,
+      tls: serverTls(),
+      identity: identity(),
+      engine: engine,
+    );
+    final client = trustedClient();
+    final socket = await WebSocket.connect(
+      'wss://127.0.0.1:${host.port}/v1/pet',
+      customClient: client,
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    final messages = StreamIterator(socket);
+    Future<Map<String, dynamic>> next() async {
+      expect(
+        await messages.moveNext().timeout(const Duration(seconds: 3)),
+        isTrue,
+      );
+      return jsonDecode(messages.current as String) as Map<String, dynamic>;
+    }
+
+    final llm = OpenRouterDecisionClient(
+      preset: '@preset/test',
+      transport: FakeTransport(response('enter_rest', {})),
+    );
+    try {
+      await next();
+      socket.add(
+        jsonEncode({
+          'type': 'pet.hello',
+          'fw_version': '1',
+          'protocol_versions': [2],
+          'caps': ['rest'],
+        }),
+      );
+      await next();
+      socket.add(jsonEncode({'type': 'stream.start'}));
+      await next();
+      socket.add(Uint8List(1920));
+      await engine.processingStarted.future.timeout(const Duration(seconds: 3));
+      final decision = await llm.decide(
+        apiKey: 'key',
+        finalTranscript: 'go to sleep',
+        allowRest: true,
+        allowSpeech: true,
+        inConversation: true,
+      );
+      engine.sink!(decision);
+      engine.result.complete(null);
+      expect(await next(), {'type': 'session.end', 'reason': 'rest'});
+      // No intent is sent before the device confirms that capture stopped.
+      socket.add(jsonEncode({'type': 'ping'}));
+      expect(await next(), {'type': 'pong'});
+      socket.add(jsonEncode({'type': 'stream.stop'}));
+      expect(await next(), {'type': 'stream.stopped'});
+      final intent = await next();
+      expect(intent['type'], 'pet.intent');
+      expect(intent['action'], {'name': 'rest'});
+      socket.add(
+        jsonEncode({
+          'type': 'pet.intent_result',
+          'version': 2,
+          'id': intent['id'],
+          'status': 'started',
+        }),
+      );
+      socket.add(jsonEncode({'type': 'ping'}));
+      expect(await next(), {'type': 'pong'});
+    } finally {
+      llm.close();
+      await messages.cancel();
+      await socket.close();
+      client.close(force: true);
+      await host.close();
+    }
+  });
+
   test('empty turn keeps stream open and restarts VAD', () async {
     final engine = FakeTurnEngine();
     final host = await PetWssHost.start(
@@ -570,6 +650,62 @@ void main() {
       await host.close();
     }
   }, timeout: const Timeout(Duration(seconds: 30)));
+
+  test('failed synthesis after early handoff sends no speech', () async {
+    final engine = HandoffEngine();
+    final host = await PetWssHost.start(
+      address: InternetAddress.loopbackIPv4,
+      port: 0,
+      tls: serverTls(),
+      identity: identity(),
+      engine: engine,
+    );
+    final client = trustedClient();
+    final socket = await WebSocket.connect(
+      'wss://127.0.0.1:${host.port}/v1/pet',
+      customClient: client,
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    final messages = StreamIterator(socket);
+    Future<Map<String, dynamic>> next() async {
+      expect(
+        await messages.moveNext().timeout(const Duration(seconds: 3)),
+        isTrue,
+      );
+      return jsonDecode(messages.current as String) as Map<String, dynamic>;
+    }
+
+    try {
+      await next();
+      socket.add(
+        jsonEncode({
+          'type': 'pet.hello',
+          'fw_version': '1',
+          'protocol_versions': [2],
+          'caps': ['speech_v1'],
+        }),
+      );
+      await next();
+      socket.add(jsonEncode({'type': 'stream.start'}));
+      await next();
+      socket.add(Uint8List(1920));
+      await engine.processingStarted.future.timeout(const Duration(seconds: 3));
+      engine.handoff!();
+      expect(await next(), {'type': 'session.end', 'reason': 'speech'});
+      socket.add(jsonEncode({'type': 'stream.stop'}));
+      expect(await next(), {'type': 'stream.stopped'});
+      engine.result.completeError(StateError('synthesis failed'));
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      socket.add(jsonEncode({'type': 'ping'}));
+      expect(await next(), {'type': 'pong'});
+    } finally {
+      if (!engine.result.isCompleted) engine.result.complete(null);
+      await messages.cancel();
+      await socket.close();
+      client.close(force: true);
+      await host.close();
+    }
+  });
 
   test('wrong speech id closes connection without sending PCM', () async {
     final engine = FakeTurnEngine();
@@ -924,6 +1060,12 @@ class QuietTurnEngine implements PetTurnEngine {
   Future<void> close() async {}
 }
 
+class HandoffEngine extends FakeTurnEngine implements PetSpeechHandoffSink {
+  void Function()? handoff;
+  @override
+  void setSpeechHandoff(void Function()? callback) => handoff = callback;
+}
+
 class ReactionEngine extends FakeTurnEngine implements PetReactionSink {
   void Function(PetDecision)? sink;
   @override
@@ -932,6 +1074,7 @@ class ReactionEngine extends FakeTurnEngine implements PetReactionSink {
 
 class FakeTurnEngine implements PetTurnEngine {
   final Completer<Uint8List?> result = Completer<Uint8List?>();
+  final processingStarted = Completer<void>();
   int cancellations = 0, starts = 0;
   @override
   bool get canListen => true;
@@ -942,7 +1085,10 @@ class FakeTurnEngine implements PetTurnEngine {
 
   @override
   Future<TurnFrameResult> addFrame(Uint8List frame) async =>
-      TurnFrameResult.completed(() => result.future);
+      TurnFrameResult.completed(() {
+        if (!processingStarted.isCompleted) processingStarted.complete();
+        return result.future;
+      });
   @override
   Future<void> cancelTurn() async {
     cancellations++;

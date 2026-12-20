@@ -21,6 +21,17 @@ abstract interface class PetTurnEngine {
   Future<void> close();
 }
 
+/// Notify the wire session after a speech decision has been fully validated,
+/// allowing microphone shutdown to overlap local synthesis.
+abstract interface class PetSpeechHandoffSink {
+  void setSpeechHandoff(void Function()? callback);
+}
+
+/// Receive only the capabilities negotiated from the current device session.
+abstract interface class PetCapabilitySink {
+  void setCapabilities(Set<String> capabilities);
+}
+
 /// Optional capability: engines that can surface a validated decision so a
 /// reaction may be expressed even when the decision carries no speech.
 abstract interface class PetReactionSink {

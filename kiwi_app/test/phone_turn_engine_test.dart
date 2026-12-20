@@ -76,11 +76,19 @@ void main() {
     expect(isChatTrigger("Let's chat"), isTrue);
     expect(isChatTrigger('Hi Stack Chan, lets chat!'), isTrue);
     expect(isChatTrigger('let us chat'), isTrue);
+    expect(isChatTrigger("Stacksham let's chat about something"), isTrue);
+    expect(isChatTrigger("Let's chat about tomorrow"), isTrue);
+    expect(isChatTrigger("Let's chat. Let's chat."), isTrue);
+    expect(isChatTrigger("Let's chat, let's chat, let's chat."), isTrue);
     expect(isChatTrigger('chat'), isTrue);
     expect(isChatTrigger('let chat'), isTrue);
     expect(isChatTrigger('s chat'), isTrue);
     expect(isChatTrigger('hello'), isFalse);
     expect(isChatTrigger('do not say lets chat'), isFalse);
+    expect(isChatTrigger("Don't let's chat"), isFalse);
+    expect(isChatTrigger('He said "let\'s chat"'), isFalse);
+    expect(isChatTrigger("He said 'let's chat'"), isFalse);
+    expect(isChatTrigger('if we say lets chat'), isFalse);
     expect(isChatTrigger('lets chat tomorrow'), isFalse);
   });
 
@@ -129,10 +137,7 @@ void main() {
         final messages = transport.requests[2]['messages'] as List;
         expect(messages.length, 4);
         expect(messages[1]['content'], "let's chat");
-        expect(transport.requests[1]['tool_choice'], {
-          'type': 'function',
-          'function': {'name': 'start_conversation'},
-        });
+        expect(transport.requests[1]['tool_choice'], 'required');
         expect(messages[2]['content'], 'Hello again!');
         engine.speechCompleted(true);
         await turn();
@@ -193,6 +198,54 @@ void main() {
       }
     },
   );
+
+  test('negotiated rest is offered and clears active conversation', () async {
+    final transport = SequenceTransport([
+      response('start_conversation', {'text': 'Hello!'}),
+      response('enter_rest', {}),
+      response('react', {'emotion': 'happy'}),
+    ]);
+    var calls = 0;
+    final engine = PhoneTurnEngine(
+      openVad: () async => FakeVad(),
+      asr: LocalAsr(
+        modelDirectory: '/unused',
+        verifyModels: false,
+        runner: (_, _, _) async => ++calls == 1 ? "let's chat" : 'go to sleep',
+      ),
+      tts: LocalTts(
+        modelDirectory: '/unused',
+        speakerId: 27,
+        verifyModels: false,
+        runner: (_, _, _, _) async => TtsWaveform(Float32List(480), 24000),
+      ),
+      llm: OpenRouterDecisionClient(
+        preset: '@preset/test',
+        transport: transport,
+      ),
+      readApiKey: () async => 'key',
+    );
+    Future<void> turn() async {
+      await engine.startTurn();
+      await engine.addFrame(Uint8List(1920));
+      final item = await engine.addFrame(Uint8List(1920));
+      await item.processing!();
+    }
+
+    try {
+      engine.setCapabilities({'rest'});
+      await turn();
+      engine.speechCompleted(true);
+      await turn();
+      final tools = transport.requests[1]['tools'] as List;
+      expect(tools.any((t) => t['function']['name'] == 'enter_rest'), isTrue);
+      await turn();
+      expect((transport.requests[2]['messages'] as List).length, 2);
+      engine.setCapabilities({});
+    } finally {
+      await engine.close();
+    }
+  });
 
   test('without the trigger the provider cannot cause speech', () async {
     var ttsCalls = 0;

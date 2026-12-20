@@ -44,6 +44,7 @@ void main() {
         response('speak_reply', {'text': 'Hello again!'}),
       ]);
       var asrCalls = 0, ttsCalls = 0;
+      final synthesisGate = Completer<void>();
       final engine = PhoneTurnEngine(
         openVad: () async => FakeVad(),
         asr: LocalAsr(
@@ -51,7 +52,9 @@ void main() {
           verifyModels: false,
           runner: (_, _, _) async {
             asrCalls++;
-            return "let's chat";
+            return asrCalls == 1
+                ? "Stacksham let's chat about something."
+                : 'How are you?';
           },
         ),
         llm: OpenRouterDecisionClient(
@@ -64,6 +67,7 @@ void main() {
           verifyModels: false,
           runner: (_, _, _, _) async {
             ttsCalls++;
+            if (ttsCalls == 1) await synthesisGate.future;
             return TtsWaveform(Float32List(480), 24000);
           },
         ),
@@ -122,6 +126,12 @@ void main() {
         expect((await next())['type'], 'session.end');
         socket.add(jsonEncode({'type': 'stream.stop'}));
         expect((await next())['type'], 'stream.stopped');
+        // The device has stopped capture before synthesis completes; no
+        // prepare/audio may be sent while the synthesized length is unknown.
+        socket.add(jsonEncode({'type': 'ping'}));
+        expect(await next(), {'type': 'pong'});
+        expect(ttsCalls, 1);
+        synthesisGate.complete();
         final prepare = await next() as Map<String, dynamic>;
         expect(prepare['type'], 'speech.prepare');
         expect(asrCalls, 1);
@@ -148,6 +158,7 @@ void main() {
         expect(second['type'], 'speech.prepare');
         final history = transport.requests[1]['messages'] as List;
         expect(history.length, 4);
+        expect(history[1]['content'], "Stacksham let's chat about something.");
         expect(history[2]['content'], 'Hello!');
         socket.add(jsonEncode({'type': 'speech.ready', 'id': second['id']}));
         expect((await next() as List<int>).length, 960);
@@ -160,6 +171,7 @@ void main() {
           }),
         );
       } finally {
+        if (!synthesisGate.isCompleted) synthesisGate.complete();
         await messages.cancel();
         await socket.close();
         client.close(force: true);

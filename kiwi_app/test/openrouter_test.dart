@@ -101,7 +101,7 @@ void main() {
       final tools = transport.request!['tools'] as List;
       final prompt =
           (transport.request!['messages'] as List).first['content'] as String;
-      expect(prompt, contains('The chat trigger was spoken'));
+      expect(prompt, contains('The phrase lets chat was heard'));
       expect(prompt, contains('at most 12 words'));
       expect(tools.any((t) => t['function']['name'] == 'search_web'), isFalse);
       expect(jsonEncode(transport.request), isNot(contains('test-key')));

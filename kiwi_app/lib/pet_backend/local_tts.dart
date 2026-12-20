@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import 'openrouter.dart';
@@ -28,6 +29,7 @@ class LocalTts {
     required this.speakerId,
     this.threads = 2,
     this.robotStrength = 25,
+    this.speechGain = 1.0,
     this.verifyModels = true,
     this.modelFile = 'model.onnx',
     Future<TtsWaveform> Function(String, String, int, int)? runner,
@@ -40,6 +42,9 @@ class LocalTts {
         threads > 4 ||
         robotStrength < 0 ||
         robotStrength > 100 ||
+        !speechGain.isFinite ||
+        speechGain < 1.0 ||
+        speechGain > 4.0 ||
         !{'model.onnx', 'model.int8.onnx'}.contains(modelFile) ||
         (!verifyModels && runner == null)) {
       throw ArgumentError('Invalid TTS configuration.');
@@ -49,6 +54,7 @@ class LocalTts {
   static const maxSamples = sampleRate * 12;
   final String modelDirectory;
   final int speakerId, threads, robotStrength;
+  final double speechGain;
 
   /// Tests that inject a runner disable the on-disk manifest check.
   final bool verifyModels;
@@ -56,32 +62,54 @@ class LocalTts {
   final Future<TtsWaveform> Function(String, String, int, int)? _injectedRunner;
   int _generation = 0;
   bool _busy = false, _closed = false, _workerStartFailed = false;
+  bool _primed = false;
   bool get busy => _busy;
   bool get workerStartFailed => _workerStartFailed;
 
-  /// Load the persistent native engine before the first conversational turn.
-  /// Model verification is repeated at synthesis time as a separate check.
+  /// Verify, load, and prime the persistent native engine before capture.
+  /// The fixed test phrase and waveform never leave this process or get played.
+  /// An existing worker is primed only once and reuses its loaded model.
   Future<void> prepare() async {
     if (_closed || _busy || _workerStartFailed) {
       throw StateError('TTS is unavailable or busy.');
     }
-    if (_worker != null || _injectedRunner != null) return;
+    if (_primed) return;
     final generation = _generation;
     _busy = true;
+    final timer = Stopwatch()..start();
     try {
-      if (verifyModels) {
-        await verifyModelFiles(
+      final runner = _injectedRunner;
+      final TtsWaveform wave;
+      if (runner != null) {
+        wave = await runner(modelDirectory, 'Hello.', speakerId, threads);
+      } else {
+        final worker = await _ensureWorker(
           modelDirectory,
-          modelFile == 'model.onnx' ? kokoroModelHashes : kokoroInt8ModelHashes,
+          speakerId,
+          threads,
+          modelFile,
+          generation,
         );
+        try {
+          wave = await worker
+              .synthesize('Hello.')
+              .timeout(const Duration(seconds: 60));
+        } on Object {
+          // A timed-out native call may still be running; do not admit another.
+          _workerStartFailed = true;
+          rethrow;
+        }
       }
       if (_closed || generation != _generation) throw const TtsCancelled();
-      await _ensureWorker(
-        modelDirectory,
-        speakerId,
-        threads,
-        modelFile,
-        generation,
+      if (wave.sampleRate != sampleRate ||
+          wave.samples.isEmpty ||
+          wave.samples.length > maxSamples ||
+          wave.samples.any((sample) => !sample.isFinite)) {
+        throw const FormatException('Invalid TTS warm-up waveform.');
+      }
+      _primed = true;
+      debugPrint(
+        'KIWI_TIMING: tts_prepare_and_prime_ms=${timer.elapsedMilliseconds}',
       );
     } finally {
       _busy = false;
@@ -103,12 +131,6 @@ class LocalTts {
     final generation = _generation;
     _busy = true;
     try {
-      if (verifyModels) {
-        await verifyModelFiles(
-          modelDirectory,
-          modelFile == 'model.onnx' ? kokoroModelHashes : kokoroInt8ModelHashes,
-        );
-      }
       if (_closed || generation != _generation) throw const TtsCancelled();
       final runner = _injectedRunner;
       final wave = runner == null
@@ -129,6 +151,7 @@ class LocalTts {
       }
       final pcm = ByteData(wave.samples.length * 2);
       final amount = robotStrength / 100.0;
+      var peak = 0, clipped = 0;
       for (var i = 0; i < wave.samples.length; i++) {
         final sample = wave.samples[i];
         if (!sample.isFinite) {
@@ -137,12 +160,33 @@ class LocalTts {
         final modulation =
             (1 - amount) + amount * math.cos(i * 2 * math.pi * 55 / sampleRate);
         // No automatic loudness boost: saturate only to protect PCM conversion.
-        final value = (sample * modulation * 32767).round().clamp(
-          -32768,
-          32767,
-        );
+        final raw = (sample * modulation * 32767).round();
+        if (raw < -32768 || raw > 32767) clipped++;
+        final value = raw.clamp(-32768, 32767);
+        final magnitude = value.abs();
+        if (magnitude > peak) peak = magnitude;
         pcm.setInt16(i * 2, value, Endian.little);
       }
+      // Increase quiet test speech conservatively while keeping at least 15%
+      // digital peak headroom. Never attenuate a naturally hot waveform.
+      // This is not an acoustic volume limiter; firmware gain must not stack.
+      final gain = peak == 0
+          ? 1.0
+          : math.min(speechGain, math.max(1.0, 27852.0 / peak));
+      var sumSquares = 0.0, outputPeak = 0;
+      for (var i = 0; i < wave.samples.length; i++) {
+        final value = (pcm.getInt16(i * 2, Endian.little) * gain).round();
+        pcm.setInt16(i * 2, value, Endian.little);
+        final magnitude = value.abs();
+        if (magnitude > outputPeak) outputPeak = magnitude;
+        sumSquares += value * value;
+      }
+      // Aggregate output levels only: no speech samples or text are retained.
+      debugPrint(
+        'KIWI_TTS_LEVEL: rms=${math.sqrt(sumSquares / wave.samples.length).round()} '
+        'peak=$outputPeak clipped_samples=$clipped samples=${wave.samples.length} '
+        'gain=${gain.toStringAsFixed(2)}',
+      );
       return pcm.buffer.asUint8List();
     } finally {
       _busy = false;
@@ -162,8 +206,7 @@ class LocalTts {
 
   _TtsWorker? _worker;
 
-  /// Keep the engine alive between replies. Model verification remains per
-  /// request until a secure immutable model-store design is available.
+  /// Keep the verified engine alive between replies.
   Future<TtsWaveform> _generateIsolated(
     String directory,
     String text,
@@ -191,6 +234,13 @@ class LocalTts {
   ) async {
     var worker = _worker;
     if (worker == null) {
+      if (verifyModels) {
+        await verifyModelFiles(
+          directory,
+          modelFile == 'model.onnx' ? kokoroModelHashes : kokoroInt8ModelHashes,
+        );
+      }
+      if (_closed || generation != _generation) throw const TtsCancelled();
       try {
         worker = await _TtsWorker.start(directory, speaker, threads, modelFile);
       } on Object {

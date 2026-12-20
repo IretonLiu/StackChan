@@ -207,6 +207,10 @@ class _PhoneBackendPanelState extends State<PhoneBackendPanel> {
                 ? 'Pet connected'
                 : 'Waiting for pet',
           ),
+          if (const bool.fromEnvironment('KIWI_DYNAMIC_DISCOVERY'))
+            const Text(
+              'mDNS discovery enabled: the current Wi-Fi address is selected automatically. The separately configured DNS name and CA establish TLS identity.',
+            ),
           if (running) ...[
             Text('Activity: ${backend!.activity}'),
             Text(
@@ -240,7 +244,12 @@ class _PhoneBackendPanelState extends State<PhoneBackendPanel> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _field(address, 'Phone private IPv4 address'),
+                      _field(
+                        address,
+                        const bool.fromEnvironment('KIWI_DYNAMIC_DISCOVERY')
+                            ? 'Fixed-IP rollback address (unused by mDNS)'
+                            : 'Phone private IPv4 address',
+                      ),
                       _field(port, 'Listen port (1–65535)', numeric: true),
                       _field(hostname, 'Expected device endpoint hostname'),
                       _field(caPath, 'Device trust CA certificate file path'),

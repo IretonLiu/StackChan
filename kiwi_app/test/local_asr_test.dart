@@ -59,6 +59,7 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('kiwi-asr-test-');
     try {
       final asr = LocalAsr(modelDirectory: dir.path);
+      await expectLater(asr.prepare(), throwsFormatException);
       await expectLater(asr.transcribe(Uint8List(2)), throwsFormatException);
       asr.close();
     } finally {
@@ -73,6 +74,8 @@ void main() {
       final sample = Platform.environment['KIWI_TEST_ASR_PCM']!;
       final pcm = await File(sample).readAsBytes();
       final asr = LocalAsr(modelDirectory: model);
+      await asr.prepare();
+      await asr.prepare(); // idempotent
       final transcript = await asr.transcribe(pcm);
       expect(transcript.toLowerCase(), contains('nightfall'));
       asr.close();

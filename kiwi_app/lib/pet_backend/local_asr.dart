@@ -44,6 +44,44 @@ class LocalAsr {
   bool get busy => _busy;
   bool get workerStartFailed => _workerStartFailed;
 
+  /// Preload the recognizer before capture. Each turn still rechecks its
+  /// model manifest before using the worker.
+  Future<void> prepare() async {
+    if (_closed || _busy || _workerStartFailed) {
+      throw StateError('ASR is unavailable or busy.');
+    }
+    if (_worker != null || _injectedRunner != null) return;
+    final generation = _generation;
+    _busy = true;
+    try {
+      if (verifyModels) {
+        await verifyModelFiles(modelDirectory, zipformerModelHashes);
+      }
+      if (_closed || generation != _generation) throw const AsrCancelled();
+      await _ensureWorker(generation);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<_AsrWorker> _ensureWorker(int generation) async {
+    var worker = _worker;
+    if (worker == null) {
+      try {
+        worker = await _AsrWorker.start(modelDirectory, threads);
+      } on Object {
+        _workerStartFailed = true;
+        rethrow;
+      }
+      if (_closed || generation != _generation) {
+        worker.close();
+        throw const AsrCancelled();
+      }
+      _worker = worker;
+    }
+    return worker;
+  }
+
   Future<String> transcribe(Uint8List completePcm) async {
     if (_closed || _busy || _workerStartFailed) {
       throw StateError('ASR is unavailable or busy.');
@@ -69,22 +107,7 @@ class LocalAsr {
       if (injected != null) {
         text = await injected(directory, pcm, workerThreads);
       } else {
-        var worker = _worker;
-        if (worker == null) {
-          try {
-            worker = await _AsrWorker.start(directory, workerThreads);
-          } on Object {
-            // A timed-out native initialization may still be running. Do not
-            // create another worker in this process without a lifecycle review.
-            _workerStartFailed = true;
-            rethrow;
-          }
-          if (_closed || generation != _generation) {
-            worker.close();
-            throw const AsrCancelled();
-          }
-          _worker = worker;
-        }
+        final worker = await _ensureWorker(generation);
         text = await worker.transcribe(pcm);
       }
       if (_closed || generation != _generation) throw const AsrCancelled();

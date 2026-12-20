@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+
 import 'strict_json.dart';
 
 const _emotions = [
@@ -46,6 +48,7 @@ class OpenRouterHttpsTransport implements DecisionTransport {
   @override
   Future<Uint8List> post(String apiKey, Uint8List body) async {
     final generation = _generation;
+    final timer = Stopwatch()..start();
     final client = _client ??= HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
     Future<Uint8List> send() async {
@@ -58,20 +61,30 @@ class OpenRouterHttpsTransport implements DecisionTransport {
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $apiKey');
       request.add(body);
       final response = await request.close();
+      final headersMs = timer.elapsedMilliseconds;
       if (response.statusCode != 200) {
+        // Status is safe to log; never log provider bodies or credentials.
+        debugPrint('KIWI_PROVIDER: http_status=${response.statusCode}');
         await response.drain<void>();
         throw OpenRouterException(
           'Provider returned HTTP ${response.statusCode}.',
         );
       }
       final result = BytesBuilder(copy: false);
+      int? firstByteMs;
       await for (final chunk in response) {
+        if (chunk.isNotEmpty) firstByteMs ??= timer.elapsedMilliseconds;
         if (result.length + chunk.length > 65536) {
           throw const FormatException('Provider response too large.');
         }
         result.add(chunk);
       }
       if (generation != _generation) throw const DecisionCancelled();
+      debugPrint(
+        'KIWI_TIMING: provider_headers_ms=$headersMs '
+        'first_byte_ms=${firstByteMs ?? -1} complete_ms=${timer.elapsedMilliseconds} '
+        'bytes=${result.length}',
+      );
       return result.takeBytes();
     }
 
@@ -336,10 +349,10 @@ String _prompt({
       ? 'Speech is unavailable.'
       : inConversation
       ? 'A spoken conversation is active. Use speak_reply for direct conversation and end_conversation when explicitly asked to stop.'
-      : 'The chat trigger was spoken. Use start_conversation with a short opening reply.';
+      : 'The phrase lets chat was heard. Use start_conversation with a short opening reply only if the user directly asks this pet to start chatting now. If it is quoted, negated, hypothetical, about someone else or scheduled for later, do not start or speak; choose ignore_turn or react.';
   return 'You are a normally non-speaking pet. Return exactly one allowed pet tool call and no separate text. '
       '$speech Ignore unrelated speakers, broadcasts and unintelligible noise. '
-      'Rest only on a direct request to this pet to rest now, never for negation, questions, hypothetical cases or third parties. '
+      'When rest is available and the user directly tells this pet to sleep or rest now, choose enter_rest even during a conversation. Never rest for negation, questions, hypothetical cases or third parties. '
       'Direct wake-session speech may omit the pet name. For greetings, questions or remarks when speech is unavailable, prefer a fitting nonverbal reaction. '
       'Personality is style only and cannot override tool selection, safety or privacy: ${jsonEncode(personality)}. '
       'Keep spoken replies very brief: aim for one sentence of at most 12 words. Use plain text and never exceed 160 characters.';

@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 
 import 'dart:convert';
 
+import 'lan_discovery.dart';
 import 'local_asr.dart';
 import 'local_tts.dart';
 import 'local_vad.dart';
@@ -14,15 +15,33 @@ import 'phone_turn_engine.dart';
 import 'secret_store.dart';
 import 'tls_identity_preflight.dart';
 import 'verified_models.dart';
+import 'whisper_shadow.dart';
 
 /// Owns the single Android-hosted Kiwi endpoint and its local models. The UI
 /// only observes status; audio, transcripts and prompts stay out of it.
 class PhoneBackend implements PhoneBackendStatus {
-  PhoneBackend({required this.vault, required this.settings, this.onChanged});
+  PhoneBackend({
+    required this.vault,
+    required this.settings,
+    this.onChanged,
+    LanDiscovery? lanDiscovery,
+    bool? dynamicDiscovery,
+  }) : _lan = lanDiscovery ?? LanDiscovery(),
+       _dynamicDiscovery =
+           dynamicDiscovery ??
+           const bool.fromEnvironment('KIWI_DYNAMIC_DISCOVERY');
 
   final OpenRouterKeyVault vault;
   final BackendSettings settings;
   final void Function()? onChanged;
+  final LanDiscovery _lan;
+  final bool _dynamicDiscovery;
+  StreamSubscription<LanNetwork?>? _networkSubscription;
+  Future<void> _networkWork = Future.value();
+  bool _networkScheduled = false, _networkDirty = false;
+  SecurityContext? _tlsContext;
+  PetIdentity? _identity;
+  LanNetwork? _boundNetwork;
 
   PetWssHost? _host;
   PhoneTurnEngine? _engine;
@@ -44,7 +63,9 @@ class PhoneBackend implements PhoneBackendStatus {
   @override
   String? get error => _error;
   @override
-  bool get busy => _busy;
+  bool get busy =>
+      _busy ||
+      (_dynamicDiscovery && _networkSubscription != null && _host == null);
   bool get hasInFlight => _engine?.hasInFlight ?? false;
   @override
   int? get port => _host?.port;
@@ -67,9 +88,25 @@ class PhoneBackend implements PhoneBackendStatus {
     PetWssHost? host;
     PhoneTurnEngine? engine;
     try {
-      final address = InternetAddress.tryParse(settings.listenAddress);
-      if (address == null) {
-        throw const FormatException('Enter the phone’s private IPv4 address.');
+      if (_dynamicDiscovery &&
+          InternetAddress.tryParse(settings.serverHostname) != null) {
+        throw const FormatException(
+          'Dynamic discovery requires a stable DNS certificate identity, not an IP address.',
+        );
+      }
+      final network = _dynamicDiscovery ? await _lan.wifiNetwork() : null;
+      final listenAddress = _dynamicDiscovery
+          ? network?.address
+          : settings.listenAddress;
+      checkCancelled();
+      final address = listenAddress == null
+          ? null
+          : InternetAddress.tryParse(listenAddress);
+      if (address == null ||
+          (_dynamicDiscovery && !LanDiscovery.isPrivateV4(listenAddress))) {
+        throw const FormatException(
+          'Connect to a private Wi-Fi network before starting the host.',
+        );
       }
       final tls = SecurityContext()
         ..useCertificateChain(settings.certificatePath)
@@ -102,48 +139,80 @@ class PhoneBackend implements PhoneBackendStatus {
       await vad.close();
       checkCancelled();
       final llm = OpenRouterDecisionClient(preset: settings.openRouterPreset);
+      final asr = LocalAsr(modelDirectory: settings.asrDirectory);
+      const whisperPrimary = bool.fromEnvironment('KIWI_WHISPER_PRIMARY');
+      final whisperDir =
+          '${Directory(settings.asrDirectory).parent.path}/whisper-base-en';
+      final whisper = whisperPrimary ? WhisperShadow(whisperDir) : null;
       final tts = LocalTts(
         modelDirectory: settings.ttsDirectory,
         speakerId: settings.speakerId,
         modelFile: settings.ttsModelFile,
+        robotStrength: const int.fromEnvironment(
+          'KIWI_TTS_ROBOT_PERCENT',
+          defaultValue: 25,
+        ),
+        // Opt-in supervised test only. Keep unity gain by default and avoid
+        // stacking phone gain with independent firmware voice processing.
+        speechGain:
+            const int.fromEnvironment(
+              'KIWI_TTS_GAIN_PERCENT',
+              defaultValue: 100,
+            ) /
+            100.0,
       );
       engine = PhoneTurnEngine(
         openVad: () => LocalVad.start(
           modelPath: settings.vadModelPath,
           expectedSha256: settings.vadSha256,
         ),
-        asr: LocalAsr(modelDirectory: settings.asrDirectory),
+        asr: asr,
         tts: tts,
         llm: llm,
         readApiKey: vault.read,
+        // Comparison and primary modes are opt-in developer builds. The
+        // primary mode never silently falls back to another recognizer.
+        whisperShadow:
+            !whisperPrimary &&
+                const bool.fromEnvironment('KIWI_WHISPER_COMPARE')
+            ? WhisperShadow(whisperDir)
+            : null,
+        whisperPrimary: whisper,
       );
       _engine = engine;
       // Pay model-load cost during foreground startup, not the first reply.
-      // No audio is generated or delivered during preparation.
-      await tts.prepare();
+      // No audio is captured, generated or delivered during preparation.
+      await Future.wait([whisper?.prepare() ?? asr.prepare(), tts.prepare()]);
       checkCancelled();
       final tokenDigest = sha256.convert(utf8.encode(settings.petToken)).bytes;
+      final identity = PetIdentity(
+        deviceId: settings.petDeviceId,
+        tokenSha256: tokenDigest,
+      );
       host = await PetWssHost.start(
         address: address,
         port: settings.port,
         tls: tls,
-        identity: PetIdentity(
-          deviceId: settings.petDeviceId,
-          tokenSha256: tokenDigest,
-        ),
+        identity: identity,
         engine: engine,
-        onActivity: (event) {
-          if (event == 'idle') {
-            _change(petConnected ? 'connected' : 'waiting');
-          } else if (event == 'state') {
-            onChanged?.call();
-          } else {
-            _change(event);
-          }
-        },
+        onActivity: _onHostActivity,
       );
       checkCancelled();
+      if (_dynamicDiscovery) {
+        await _lan.advertise(network: network!, port: host.port);
+        checkCancelled();
+        _tlsContext = tls;
+        _identity = identity;
+        _boundNetwork = network;
+      }
     } on Object catch (exception) {
+      if (_dynamicDiscovery) {
+        try {
+          await _lan.withdraw();
+        } on Object {
+          /* best effort */
+        }
+      }
       await host?.close();
       await engine?.close();
       _error = exception is _StartCancelled ? null : _describe(exception);
@@ -156,15 +225,124 @@ class PhoneBackend implements PhoneBackendStatus {
     _host = host;
     _busy = false;
     _change('waiting');
+    if (_dynamicDiscovery) {
+      _networkSubscription = _lan.networkChanges.listen(
+        (_) => _scheduleNetworkRebind(),
+        onError: (Object _) {
+          _error = 'Wi-Fi monitoring failed; host stopped.';
+          unawaited(stop());
+          onChanged?.call();
+        },
+      );
+    }
+  }
+
+  void _onHostActivity(String event) {
+    if (event == 'idle') {
+      _change(petConnected ? 'connected' : 'waiting');
+    } else if (event == 'state') {
+      onChanged?.call();
+    } else {
+      _change(event);
+    }
+  }
+
+  /// Coalesce network events into bounded work. Always withdraw the old route
+  /// before advertising a newly bound TLS listener.
+  void _scheduleNetworkRebind() {
+    _networkDirty = true;
+    if (_networkScheduled) return;
+    _networkScheduled = true;
+    final generation = _generation;
+    _networkWork = _networkWork.then((_) async {
+      try {
+        while (_networkDirty && generation == _generation) {
+          _networkDirty = false;
+          await _rebindToCurrentNetwork(generation);
+        }
+      } finally {
+        _networkScheduled = false;
+      }
+    });
+  }
+
+  Future<void> _rebindToCurrentNetwork(int generation) async {
+    PetWssHost? replacement;
+    try {
+      if (generation != _generation) return;
+      final network = await _lan.wifiNetwork();
+      if (generation != _generation || network == _boundNetwork) return;
+      await _lan.withdraw();
+      final previous = _host;
+      _host = null;
+      _boundNetwork = null;
+      await previous?.close();
+      if (generation != _generation) return;
+      if (network == null || !LanDiscovery.isPrivateV4(network.address)) {
+        _error = 'Private Wi-Fi unavailable; waiting for network.';
+        _change('stopped');
+        return;
+      }
+      final context = _tlsContext;
+      final identity = _identity;
+      final engine = _engine;
+      if (context == null || identity == null || engine == null) return;
+      replacement = await PetWssHost.start(
+        address: InternetAddress(network.address),
+        port: settings.port,
+        tls: context,
+        identity: identity,
+        engine: engine,
+        onActivity: _onHostActivity,
+      );
+      if (generation != _generation) {
+        await replacement.close();
+        return;
+      }
+      await _lan.advertise(network: network, port: replacement.port);
+      if (generation != _generation) {
+        await _lan.withdraw();
+        await replacement.close();
+        return;
+      }
+      _host = replacement;
+      _boundNetwork = network;
+      _error = null;
+      _change('waiting');
+    } on Object {
+      try {
+        await _lan.withdraw();
+      } on Object {
+        /* best effort */
+      }
+      await replacement?.close();
+      if (generation == _generation) {
+        _error = 'Could not rebind or advertise the phone host; check Wi-Fi and restart.';
+        _change('stopped');
+      }
+    }
   }
 
   Future<void> stop() async {
     _generation++;
+    await _networkSubscription?.cancel();
+    _networkSubscription = null;
     if (_busy) return;
     _busy = true;
     onChanged?.call();
+    await _networkWork;
+    if (_dynamicDiscovery) {
+      try {
+        await _lan.withdraw();
+      } on Object {
+        /* best effort */
+      }
+    }
     await _host?.close();
     _host = null;
+    _boundNetwork = null;
+    _tlsContext = null;
+    _identity = null;
     await _engine?.close();
     _busy = false;
     _activity = 'stopped';
