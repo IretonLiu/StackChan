@@ -53,6 +53,7 @@ void handshakeTask(void*)
             bool endpoint_ready = endpoint[0] != '\0';
 #if CONFIG_PET_POC_MDNS_DISCOVERY
             char discovered_address[16]{};
+            bool discovery_failed = false;
             endpoint_ready = pet::hardware::validDiscoveryTlsName(CONFIG_PET_POC_SERVER_TLS_NAME);
             if (endpoint_ready) {
                 // The expected TLS identity is provisioned independently; the
@@ -60,13 +61,23 @@ void handshakeTask(void*)
                 esp_transport_ssl_set_common_name(tls, CONFIG_PET_POC_SERVER_TLS_NAME);
                 endpoint_ready = pet::hardware::discoverPhoneEndpoint(
                     discovered_address, sizeof(discovered_address), CONFIG_PET_POC_SERVER_PORT);
+                discovery_failed = !endpoint_ready;
                 endpoint = discovered_address;
             }
 #endif
             if (size <= 7 || size >= static_cast<int>(sizeof(authorization)) ||
-                std::strchr(CONFIG_PET_POC_SERVER_TOKEN, '\r') || std::strchr(CONFIG_PET_POC_SERVER_TOKEN, '\n') ||
-                !endpoint_ready) {
+                std::strchr(CONFIG_PET_POC_SERVER_TOKEN, '\r') || std::strchr(CONFIG_PET_POC_SERVER_TOKEN, '\n')) {
                 ESP_LOGE(kTag, "Invalid server configuration");
+            } else if (!endpoint_ready) {
+#if CONFIG_PET_POC_MDNS_DISCOVERY
+                if (discovery_failed) {
+                    ESP_LOGE(kTag, "No eligible phone endpoint discovered via mDNS");
+                } else {
+                    ESP_LOGE(kTag, "Invalid server TLS name configuration");
+                }
+#else
+                ESP_LOGE(kTag, "Invalid server configuration");
+#endif
             } else if (esp_transport_ws_set_auth(ws, authorization) != ESP_OK) {
                 ESP_LOGE(kTag, "WebSocket authorization setup failed");
             } else {

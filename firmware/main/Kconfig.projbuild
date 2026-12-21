@@ -78,15 +78,15 @@ config PET_POC_MDNS_DISCOVERY
         Disable this option explicitly to restore the configured static host.
 
 config PET_POC_SPEECH_STREAM
-    bool "Bounded streamed speech playback"
+    bool "Bounded streamed speech playback (experimental)"
     depends on PET_POC_SERVER
-    default y
+    default n
     help
         Negotiate speech_stream_v1 alongside speech_v1. Capability is still
         explicit on the wire, so legacy peers continue using complete PCM.
         Audio ownership, device readiness, bounded samples and cancellation
-        remain device-authoritative. Disable explicitly to force complete-PCM
-        fallback for that device.
+        remain device-authoritative. Off by default until streamed drain and
+        tail behavior are hardware validated; enable explicitly for tests.
 
 config PET_POC_SERVER_TLS_NAME
     string "Expected phone TLS DNS identity"
@@ -105,7 +105,8 @@ config PET_POC_SPEAKER_VOLUME
     help
         Supervised test setting for all speaker output, including local cues.
         Use conservative values and avoid stacking with other gain processing.
-        A persisted user volume may override this startup default.
+        In the minimal Pet Base image this compile-time value is always used at
+        boot; persisted audio/output_volume is not applied there.
 
 config PET_POC_SERVER_TEST_ON_CONNECT
     bool "Run one WSS smoke test after Wi-Fi connects"

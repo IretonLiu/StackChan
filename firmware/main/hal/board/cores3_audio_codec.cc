@@ -18,7 +18,8 @@ CoreS3AudioCodec::CoreS3AudioCodec(void* i2c_master_handle, int input_sample_rat
     output_sample_rate_ = output_sample_rate;
     input_gain_ = 60;
 #if CONFIG_PET_POC_MDNS_DISCOVERY
-    // Test-only default; any explicit persisted volume may override it.
+    // Test-only startup level; the minimal Pet Base image does not load a
+    // persisted audio/output_volume setting into the codec.
     output_volume_ = CONFIG_PET_POC_SPEAKER_VOLUME;
 #endif
 

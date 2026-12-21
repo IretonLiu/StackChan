@@ -227,7 +227,7 @@ Incoming receiveMessage(esp_transport_handle_t ws, uint32_t& last_server_ms, Com
         if (speech.streamed) {
             if (!pet::audio::validSpeechStreamChunk(speech.samples, speech.received, samples, speech.tail_received))
                 return Incoming::Error;
-            speech.tail_received = samples < kSpeechChunkSamples;
+            speech.tail_received = samples < pet::audio::kSpeechStreamChunkSamples;
         } else
 #endif
         if (!pet::audio::validSpeechChunk(speech.samples, speech.received, samples)) return Incoming::Error;

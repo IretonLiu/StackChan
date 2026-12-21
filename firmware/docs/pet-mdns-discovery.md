@@ -21,9 +21,10 @@ existing retry scheduler controls subsequent attempts.
 
 The opt-in test configuration also has `CONFIG_PET_POC_SPEAKER_VOLUME`
 (default 70, maximum 85) for supervised loudness checks. It affects every
-speaker sound, including local wake cues. Persisted volume may override the
-initial default. Do not stack it with other experimental device or phone gain
-without coordinating and conducting a cautious acoustic test.
+speaker sound, including local wake cues. In the minimal Pet Base image this
+compile-time value is always applied at boot; a persisted `audio/output_volume`
+setting is not loaded. Do not stack it with other experimental device or phone
+gain without coordinating and conducting a cautious acoustic test.
 
 mDNS supplies **untrusted routing information**, never a server identity or
 credential. `CONFIG_PET_POC_SERVER_TLS_NAME` is a separately provisioned DNS
