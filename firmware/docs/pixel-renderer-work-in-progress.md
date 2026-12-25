@@ -1,10 +1,10 @@
 # Pixel renderer work in progress
 
-This is an experimental worktree, not a completed release. The original smooth
-renderer remains the default; `CONFIG_PET_PIXEL_FACE=y` enables the prototype.
-A combined renderer/status build from the dependent status worktree was flashed
-to the connected device for evaluation. The original build remains available
-for rollback; do not share either binary because local credentials are embedded.
+The pixel renderer is now the default for Pet Base builds, together with the
+pixel status overlay. Set `CONFIG_PET_PIXEL_FACE=n` to select the smooth
+renderer; it is also the allocation-failure fallback. The renderer and status
+integration still need the hardware checks below. Do not share firmware images
+that embed local credentials.
 
 ## Implemented
 

@@ -1,9 +1,8 @@
 # Pixel status overlay work in progress
 
-This worktree is separate from, and depends on, the experimental pixel renderer;
-it also contains a copy of the existing uncommitted firmware baseline. A combined
-experimental build was flashed to the connected device for evaluation. It is
-not a finished release.
+The status overlay depends on the pixel renderer and is enabled by default in
+Pet Base builds. Set `CONFIG_PET_PIXEL_STATUS=n` to disable the icons while
+retaining the pixel face. Hardware validation remains incomplete.
 
 `pixel_status_overlay.h` models the approved fixed screen-space Wi-Fi and
 battery indicators independently of face animation, with a small indexed-color

@@ -16,6 +16,9 @@ add_test(NAME face_preset_compiler_test
 add_test(NAME face_schema_test
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/face_schema_test.py)
 
+add_test(NAME pet_pixel_defaults_test
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/pet_pixel_defaults_test.py)
+
 add_executable(motion_math_test
     motion_math_test.cpp
     ../main/stackchan/motion/motion_math.cpp
