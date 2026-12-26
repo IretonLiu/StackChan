@@ -24,7 +24,19 @@ class PetWireSession {
     required this.onPresence,
     required this.onDeviceState,
     this.onActivity,
-  });
+    this.experimentalLeadWait = const bool.fromEnvironment(
+      'KIWI_EXPERIMENTAL_STREAM_LEAD_WAIT',
+      defaultValue: true,
+    ),
+    this.streamStartupBufferMillis = const int.fromEnvironment(
+      'KIWI_TTS_STARTUP_BUFFER_MS',
+      defaultValue: 400,
+    ),
+  }) {
+    if (streamStartupBufferMillis < 0 || streamStartupBufferMillis > 1000) {
+      throw ArgumentError('Invalid stream startup buffer.');
+    }
+  }
   final WebSocket socket;
   final String deviceId;
   final PetTurnEngine engine;
@@ -33,6 +45,8 @@ class PetWireSession {
   final void Function(bool) onPresence;
   final void Function(String) onDeviceState;
   final void Function(String)? onActivity;
+  final bool experimentalLeadWait;
+  final int streamStartupBufferMillis;
   final Queue<Uint8List> _frames = Queue();
   StreamSubscription<dynamic>? _subscription;
   final Completer<void> _done = Completer<void>();
@@ -48,6 +62,8 @@ class PetWireSession {
   bool _speechOnsetLogged = false;
   final List<int> _reports = [];
   final Set<String> _pendingIntents = {};
+  final Map<String, Completer<String>> _uiIntents = {};
+  int _lastUiIntentMs = -2000;
   Set<String> _caps = {};
   bool _closed = false,
       _negotiated = false,
@@ -66,6 +82,7 @@ class PetWireSession {
   SpeechDelivery? _speech;
   SpeechPcmSource? _preparedStream, _streamSource;
   SpeechStreamDelivery? _streamSpeech;
+  Completer<void>? _streamReady;
   StreamSubscription<Uint8List>? _streamSubscription;
 
   void start() {
@@ -139,11 +156,88 @@ class PetWireSession {
     'thinking': 'alert',
   };
 
+  bool get supportsExpressions =>
+      _negotiated && !_closed && isAuthorized() && _caps.contains('express');
+
+  /// Request one bounded expression over the existing authenticated session.
+  /// A `started` acknowledgement means accepted, not physically completed.
+  Future<String> requestExpression(String name) async {
+    if (!_negotiated ||
+        _closed ||
+        !isAuthorized() ||
+        socket.readyState != WebSocket.open) {
+      return 'unavailable';
+    }
+    if (!_caps.contains('express') || !{'happy', 'alert'}.contains(name)) {
+      return 'unsupported';
+    }
+    if (_capturing ||
+        _processing ||
+        _stopping ||
+        _speech != null ||
+        _streamSpeech != null ||
+        _pendingRest ||
+        _uiIntents.isNotEmpty ||
+        _clock.elapsedMilliseconds - _lastUiIntentMs < 2000 ||
+        _pendingIntents.length >= 16) {
+      return 'busy';
+    }
+    _lastUiIntentMs = _clock.elapsedMilliseconds;
+    final random = Random.secure();
+    final id = List.generate(
+      8,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    final result = Completer<String>();
+    _pendingIntents.add(id);
+    _uiIntents[id] = result;
+    _send({
+      'type': 'pet.intent',
+      'version': 2,
+      'id': id,
+      'ttl_ms': 3000,
+      'expression': {'name': name, 'duration_ms': 2000},
+    });
+    try {
+      return await result.future.timeout(
+        const Duration(seconds: 4),
+        onTimeout: () => 'timeout',
+      );
+    } finally {
+      _uiIntents.remove(id);
+      // Retain correlation for a late valid acknowledgement until session ends.
+    }
+  }
+
   /// Sends a validated non-verbal reaction when the model selects one.
   void _expressReaction(PetDecision decision) {
     if (decision.name == 'enter_rest') {
-      if (_caps.contains('rest') && _capturing && _processing) {
+      if (_caps.contains('rest') && !_closed) {
         _pendingRest = true;
+        if (_capturing && !_processing) {
+          _endCapture('rest', cancelEngine: false);
+        } else if (!_capturing &&
+            _captureStopped &&
+            _speech == null &&
+            _streamSpeech == null) {
+          _tryPrepareSpeech();
+        }
+      }
+      return;
+    }
+    if (decision.name == 'end_conversation') {
+      final ending =
+          engine is PetConversationLifecycle &&
+          (engine as PetConversationLifecycle).endCaptureRequested;
+      if (ending &&
+          !_stopping &&
+          !_capturing &&
+          _captureStopped &&
+          _speech == null &&
+          _streamSpeech == null) {
+        _endCapture('conversation_end', cancelEngine: false);
+      } else if (ending && _capturing && !_processing) {
+        _endCapture('conversation_end', cancelEngine: false);
       }
       return;
     }
@@ -159,7 +253,11 @@ class PetWireSession {
     ).join();
     // Keep correlation bounded even if a device never acknowledges a command.
     if (_pendingIntents.length >= 16) {
-      _pendingIntents.remove(_pendingIntents.first);
+      final removable = _pendingIntents.where(
+        (id) => !_uiIntents.containsKey(id),
+      );
+      if (removable.isEmpty) return;
+      _pendingIntents.remove(removable.first);
     }
     _pendingIntents.add(id);
     _send({
@@ -280,8 +378,12 @@ class PetWireSession {
           }.contains(parsed['status']) ||
           !_pendingIntents.remove(id)) {
         _fail(WebSocketStatus.unsupportedData);
-      } else if (_pendingRest) {
-        _tryPrepareSpeech();
+      } else {
+        final pending = _uiIntents.remove(id);
+        if (pending != null && !pending.isCompleted) {
+          pending.complete(parsed['status'] as String);
+        }
+        if (_pendingRest) _tryPrepareSpeech();
       }
       return;
     }
@@ -329,7 +431,10 @@ class PetWireSession {
           'KIWI_TIMING: speech_ready_ms=${_responseTiming?.elapsedMilliseconds ?? -1}',
         );
         onActivity?.call('speaking');
-        unawaited(_sendStreamAudio(stream, _streamSource!, _generation));
+        // The producer starts during handoff so synthesis overlaps the device
+        // handshake. No PCM is sent until this explicit ready signal completes.
+        final ready = _streamReady;
+        if (ready != null && !ready.isCompleted) ready.complete();
         return;
       }
       final delivery = _speech;
@@ -371,6 +476,7 @@ class PetWireSession {
         _responseTiming = null;
         _streamSpeech = null;
         _streamSource = null;
+        _streamReady = null;
         final subscription = _streamSubscription;
         _streamSubscription = null;
         if (subscription != null) {
@@ -611,6 +717,11 @@ class PetWireSession {
         _streamSpeech != null) {
       return;
     }
+    if (engine is PetConversationLifecycle &&
+        (engine as PetConversationLifecycle).endCaptureRequested) {
+      if (!_stopping) _endCapture('conversation_end', cancelEngine: false);
+      return;
+    }
     if (_pendingRest) {
       if (_pendingIntents.isNotEmpty) {
         _restTimer ??= Timer(const Duration(seconds: 3), () {
@@ -664,7 +775,12 @@ class PetWireSession {
       delivery.endCapture();
       _streamSpeech = delivery;
       _streamSource = source;
+      final ready = Completer<void>();
+      _streamReady = ready;
       _send(delivery.captureStopped());
+      // Begin validated local synthesis during the handshake, but withhold
+      // every PCM frame until speech.ready completes [ready].
+      unawaited(_sendStreamAudio(delivery, source, _generation, ready));
       _speechTimer = Timer(const Duration(seconds: 6), () {
         final cancel = delivery.cancel();
         if (cancel != null) _send(cancel);
@@ -759,31 +875,40 @@ class PetWireSession {
     SpeechStreamDelivery delivery,
     SpeechPcmSource source,
     int generation,
+    Completer<void> ready,
   ) async {
     StreamSubscription<Uint8List>? producer;
     final queue = SpeechStreamBuffer();
     final gap = SpeechStreamGapGuard();
+    final leadGuard = SpeechStreamLeadGuard();
     final pacer = SpeechPacer();
     final silence = Uint8List(SpeechDelivery.chunkBytes);
+    final firstAudioClock = Stopwatch();
     Object? producerError;
     var wakeSignal = Completer<void>();
     void wake() {
       if (!wakeSignal.isCompleted) wakeSignal.complete();
     }
 
-    Stopwatch? clock;
-    var started = false, totalSilenceMicros = 0;
-    bool active() =>
+    const initialPrefillFrames = 10; // 200 ms: Kiwi's playback start threshold.
+    Stopwatch? clock, paceClock;
+    var started = false, totalSilenceMicros = 0, framesSent = 0;
+    bool current() =>
         !_closed &&
         generation == _generation &&
         identical(_streamSpeech, delivery) &&
-        delivery.phase == SpeechPhase.sending;
+        (delivery.phase == SpeechPhase.waitingForReady ||
+            delivery.phase == SpeechPhase.sending);
+    bool active() => current() && delivery.phase == SpeechPhase.sending;
     try {
       final stream = source();
       producer = stream.listen(
         (chunk) {
           try {
-            if (producerError == null) queue.add(chunk);
+            if (producerError == null) {
+              queue.add(chunk);
+              if (!firstAudioClock.isRunning) firstAudioClock.start();
+            }
           } on Object catch (error) {
             producerError ??= error;
             unawaited(producer?.cancel().catchError((Object _) {}));
@@ -801,19 +926,70 @@ class PetWireSession {
         cancelOnError: true,
       );
       _streamSubscription = producer;
+      // Synthesis runs while the device releases capture, but nothing is sent
+      // before the matching speech.ready arrives.
+      while (current() && delivery.phase == SpeechPhase.waitingForReady) {
+        if (producerError != null) throw producerError!;
+        await ready.future.timeout(
+          const Duration(milliseconds: 50),
+          onTimeout: () {},
+        );
+      }
+      if (!active()) return;
       while (active()) {
         if (producerError != null) throw producerError!;
         if (!queue.hasAudio && queue.finished) break;
-        if (!queue.hasAudio && !started) {
-          // Don't pad before the first spoken sample: the device has not
-          // started playback merely because it acknowledged readiness.
+        if (!started &&
+            queue.hasAudio &&
+            !queue.finished &&
+            firstAudioClock.elapsedMilliseconds < streamStartupBufferMillis) {
+          // Give subsequent synthesis a bounded head start. The clock begins
+          // when PCM arrives, including any overlap with the device handshake.
+          // A completed short response never pays the remaining wait.
           final signal = wakeSignal.future;
           wakeSignal = Completer<void>();
           await Future.any([
             signal,
-            Future<void>.delayed(const Duration(milliseconds: 50)),
+            Future<void>.delayed(const Duration(milliseconds: 20)),
           ]);
           continue;
+        }
+        if (!queue.finished &&
+            !queue.hasFullFrame &&
+            (!started ||
+                (framesSent < initialPrefillFrames &&
+                    clock!.elapsedMilliseconds < 200))) {
+          // Do not fill the initial burst with speculative silence. Give a
+          // short producer gap time to resolve before starting playback; the
+          // deadline still allows a genuinely stalled producer to be bounded.
+          final signal = wakeSignal.future;
+          wakeSignal = Completer<void>();
+          await Future.any([
+            signal,
+            Future<void>.delayed(const Duration(milliseconds: 20)),
+          ]);
+          continue;
+        }
+        if (experimentalLeadWait &&
+            !queue.finished &&
+            !queue.hasFullFrame &&
+            framesSent >= initialPrefillFrames) {
+          // The sender deliberately runs ahead of the speaker. Wait while
+          // earlier PCM still provides a safety cushion instead of inserting
+          // silence immediately at the sender's next pacing deadline.
+          final waitMicros = leadGuard.waitMicros(
+            samplesSent: delivery.samples,
+            elapsedMicros: paceClock!.elapsedMicroseconds,
+          );
+          if (waitMicros > 0) {
+            final signal = wakeSignal.future;
+            wakeSignal = Completer<void>();
+            await Future.any([
+              signal,
+              Future<void>.delayed(Duration(microseconds: waitMicros)),
+            ]);
+            continue;
+          }
         }
         final SpeechStreamFrame frame;
         final bool silentOnly;
@@ -853,11 +1029,25 @@ class PetWireSession {
             'KIWI_TIMING: first_pcm_sent_ms=${_responseTiming?.elapsedMilliseconds ?? -1}',
           );
         }
-        final delay = pacer.delayAfterFrameMicros(
-          frame.pcm.length,
-          clock.elapsedMicroseconds,
-        );
-        await Future<void>.delayed(Duration(microseconds: delay));
+        if (framesSent < initialPrefillFrames) {
+          // Fill Kiwi's 200 ms start buffer immediately. Starting playback
+          // early leaves a full cushion; subsequent frames stay paced.
+          framesSent++;
+          if (framesSent == initialPrefillFrames) {
+            paceClock = Stopwatch()..start();
+            debugPrint(
+              'KIWI_TIMING: prefill_sent_ms=${_responseTiming?.elapsedMilliseconds ?? -1}',
+            );
+          }
+          await Future<void>.delayed(Duration.zero);
+        } else {
+          framesSent++;
+          final delay = pacer.delayAfterFrameMicros(
+            frame.pcm.length,
+            paceClock!.elapsedMicroseconds,
+          );
+          await Future<void>.delayed(Duration(microseconds: delay));
+        }
       }
       if (!active()) return;
       if (delivery.samples == 0) {
@@ -876,7 +1066,7 @@ class PetWireSession {
       );
     } on Object catch (error) {
       debugPrint('KIWI_TURN: streamed speech failed ${error.runtimeType}');
-      if (active()) {
+      if (current()) {
         final cancel = delivery.cancel();
         if (cancel != null) _send(cancel);
         _fail(WebSocketStatus.goingAway);
@@ -906,6 +1096,10 @@ class PetWireSession {
       (engine as PetConversationLifecycle).resetConversation();
     }
     _pendingIntents.clear();
+    for (final result in _uiIntents.values) {
+      if (!result.isCompleted) result.complete('unavailable');
+    }
+    _uiIntents.clear();
     _pendingRest = false;
     if (engine is PetCapabilitySink) {
       (engine as PetCapabilitySink).setCapabilities(const {});
@@ -916,6 +1110,7 @@ class PetWireSession {
     _streamSource = null;
     _streamSpeech?.cancel();
     _streamSpeech = null;
+    _streamReady = null;
     final subscription = _streamSubscription;
     _streamSubscription = null;
     if (subscription != null) {

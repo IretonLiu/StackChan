@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'dart:convert';
 
@@ -12,10 +13,20 @@ import 'local_vad.dart';
 import 'openrouter.dart';
 import 'pet_wss_host.dart';
 import 'phone_turn_engine.dart';
+import 'native_model_verify.dart';
 import 'secret_store.dart';
 import 'tls_identity_preflight.dart';
 import 'verified_models.dart';
 import 'whisper_shadow.dart';
+
+const _usePocketTts = bool.fromEnvironment(
+  'KIWI_POCKET_TTS',
+  defaultValue: true,
+);
+const _pocketVoice = String.fromEnvironment(
+  'KIWI_POCKET_VOICE',
+  defaultValue: 'alba',
+);
 
 /// Owns the single Android-hosted Kiwi endpoint and its local models. The UI
 /// only observes status; audio, transcripts and prompts stay out of it.
@@ -70,6 +81,11 @@ class PhoneBackend implements PhoneBackendStatus {
   @override
   int? get port => _host?.port;
 
+  bool get supportsExpressions => _host?.supportsExpressions ?? false;
+
+  Future<String> requestExpression(String name) async =>
+      await _host?.requestExpression(name) ?? 'unavailable';
+
   void _change(String activity) {
     _activity = activity;
     onChanged?.call();
@@ -123,12 +139,43 @@ class PhoneBackend implements PhoneBackendStatus {
       }
       await vault.read();
       checkCancelled();
-      await verifyModelFiles(settings.asrDirectory, zipformerModelHashes);
-      await verifyModelFiles(
-        settings.ttsDirectory,
-        settings.ttsModelFile == 'model.onnx'
-            ? kokoroModelHashes
-            : kokoroInt8ModelHashes,
+      final hashesOfFiles = Platform.isAndroid
+          ? NativeModelHasher.hashFiles
+          : null;
+      const whisperPrimary = bool.fromEnvironment('KIWI_WHISPER_PRIMARY');
+      var verifyMs = 0;
+      if (!whisperPrimary) {
+        final asrVerify = Stopwatch()..start();
+        await verifyModelFiles(
+          settings.asrDirectory,
+          zipformerModelHashes,
+          hashesOfFiles: hashesOfFiles,
+        );
+        verifyMs = asrVerify.elapsedMilliseconds;
+      }
+      // Supervised override does not alter saved settings; omitting the define
+      // explicitly restores the previously configured model.
+      final ttsModelFile = const bool.fromEnvironment('KIWI_TTS_FP16_WEIGHTS')
+          ? 'model.fp16.onnx'
+          : settings.ttsModelFile;
+      final pocketDirectory =
+          '${Directory(settings.ttsDirectory).parent.path}/pocket-tts';
+      final pocketVerify = Stopwatch()..start();
+      if (_usePocketTts) {
+        await verifyModelFiles(
+          pocketDirectory,
+          pocketTtsModelHashes,
+          hashesOfFiles: hashesOfFiles,
+        );
+      } else {
+        await verifyModelFiles(
+          settings.ttsDirectory,
+          kokoroHashesForModel(ttsModelFile),
+          hashesOfFiles: hashesOfFiles,
+        );
+      }
+      debugPrint(
+        'KIWI_TIMING: model_verify_ms asr=$verifyMs pocket=${pocketVerify.elapsedMilliseconds}',
       );
 
       checkCancelled();
@@ -139,29 +186,73 @@ class PhoneBackend implements PhoneBackendStatus {
       await vad.close();
       checkCancelled();
       final llm = OpenRouterDecisionClient(preset: settings.openRouterPreset);
+      // Fast validated speech model selected by benchmark; operator can
+      // override with a compiled model or preset. Actions keep the configured
+      // preset for accuracy and security.
+      final speechLlm = OpenRouterSpeechClient(
+        preset: const String.fromEnvironment(
+          'KIWI_SPEECH_MODEL',
+          defaultValue: 'mistralai/mistral-small-2603',
+        ),
+      );
       final asr = LocalAsr(modelDirectory: settings.asrDirectory);
-      const whisperPrimary = bool.fromEnvironment('KIWI_WHISPER_PRIMARY');
       final whisperDir =
           '${Directory(settings.asrDirectory).parent.path}/whisper-base-en';
-      final whisper = whisperPrimary ? WhisperShadow(whisperDir) : null;
+      final whisper = whisperPrimary
+          ? WhisperShadow(whisperDir, hashesOfFiles: hashesOfFiles)
+          : null;
       final tts = LocalTts(
         modelDirectory: settings.ttsDirectory,
         speakerId: settings.speakerId,
-        modelFile: settings.ttsModelFile,
+        modelFile: ttsModelFile,
+        pocketModelDirectory: _usePocketTts ? pocketDirectory : null,
+        pocketVoice: _pocketVoice,
+        // Pocket model hashes are verified once above before the listener binds;
+        // Kokoro retains its worker-load verification.
+        verifyModels: !_usePocketTts,
         // Thread count is an opt-in hardware benchmark setting; the
         // conservative default remains two for heat and battery.
         threads: const int.fromEnvironment('KIWI_TTS_THREADS', defaultValue: 2),
-        robotStrength: const int.fromEnvironment(
-          'KIWI_TTS_ROBOT_PERCENT',
-          defaultValue: 25,
-        ),
-        // Opt-in supervised test only. Keep unity gain by default and avoid
-        // stacking phone gain with independent firmware voice processing.
+        // Pocket uses its clean native voice by default: natural rate/pitch,
+        // no robot modulation, and only a mild +3.5 dB gain/limiter. Kokoro
+        // keeps its supervised test tuning defines.
+        robotStrength: _usePocketTts
+            ? const int.fromEnvironment(
+                'KIWI_POCKET_TTS_ROBOT_PERCENT',
+                defaultValue: 0,
+              )
+            : const int.fromEnvironment(
+                'KIWI_TTS_ROBOT_PERCENT',
+                defaultValue: 25,
+              ),
         speechGain:
+            (_usePocketTts
+                ? const int.fromEnvironment(
+                    'KIWI_POCKET_TTS_GAIN_PERCENT',
+                    defaultValue: 150,
+                  )
+                : const int.fromEnvironment(
+                    'KIWI_TTS_GAIN_PERCENT',
+                    defaultValue: 100,
+                  )) /
+            100.0,
+        softLimit: _usePocketTts
+            ? const bool.fromEnvironment(
+                'KIWI_POCKET_TTS_SOFT_LIMIT',
+                defaultValue: true,
+              )
+            : const bool.fromEnvironment(
+                'KIWI_TTS_SOFT_LIMIT',
+                defaultValue: false,
+              ),
+        speed:
             const int.fromEnvironment(
-              'KIWI_TTS_GAIN_PERCENT',
+              'KIWI_TTS_SPEED_PERCENT',
               defaultValue: 100,
             ) /
+            100.0,
+        pitchSemitones:
+            const int.fromEnvironment('KIWI_TTS_PITCH_CENTS', defaultValue: 0) /
             100.0,
       );
       engine = PhoneTurnEngine(
@@ -172,6 +263,7 @@ class PhoneBackend implements PhoneBackendStatus {
         asr: asr,
         tts: tts,
         llm: llm,
+        speechLlm: speechLlm,
         readApiKey: vault.read,
         // Enable negotiated streaming by default; the build define is an
         // explicit rollback switch, not an opt-in requirement.
@@ -184,7 +276,7 @@ class PhoneBackend implements PhoneBackendStatus {
         whisperShadow:
             !whisperPrimary &&
                 const bool.fromEnvironment('KIWI_WHISPER_COMPARE')
-            ? WhisperShadow(whisperDir)
+            ? WhisperShadow(whisperDir, hashesOfFiles: hashesOfFiles)
             : null,
         whisperPrimary: whisper,
       );
@@ -205,6 +297,12 @@ class PhoneBackend implements PhoneBackendStatus {
         identity: identity,
         engine: engine,
         onActivity: _onHostActivity,
+        streamStartupBufferMillis: _usePocketTts
+            ? 0
+            : const int.fromEnvironment(
+                'KIWI_TTS_STARTUP_BUFFER_MS',
+                defaultValue: 400,
+              ),
       );
       checkCancelled();
       if (_dynamicDiscovery) {
@@ -303,6 +401,12 @@ class PhoneBackend implements PhoneBackendStatus {
         identity: identity,
         engine: engine,
         onActivity: _onHostActivity,
+        streamStartupBufferMillis: _usePocketTts
+            ? 0
+            : const int.fromEnvironment(
+                'KIWI_TTS_STARTUP_BUFFER_MS',
+                defaultValue: 400,
+              ),
       );
       if (generation != _generation) {
         await replacement.close();

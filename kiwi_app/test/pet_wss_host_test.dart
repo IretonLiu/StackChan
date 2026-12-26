@@ -59,6 +59,96 @@ void main() {
     await temporary.delete(recursive: true);
   });
 
+  test('UI expression uses authenticated capability and correlates acknowledgement', () async {
+    final host = await PetWssHost.start(
+      address: InternetAddress.loopbackIPv4,
+      port: 0,
+      tls: serverTls(),
+      identity: identity(),
+    );
+    final client = trustedClient();
+    WebSocket? socket;
+    try {
+      expect(await host.requestExpression('happy'), 'unavailable');
+      socket = await WebSocket.connect(
+        'wss://127.0.0.1:${host.port}/v1/pet',
+        customClient: client,
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      final messages = StreamIterator(socket);
+      Future<Map<String, dynamic>> next() async {
+        expect(
+          await messages.moveNext().timeout(const Duration(seconds: 3)),
+          isTrue,
+        );
+        return jsonDecode(messages.current as String) as Map<String, dynamic>;
+      }
+
+      expect((await next())['type'], 'hello.ack');
+      socket.add(
+        jsonEncode({
+          'type': 'pet.hello',
+          'fw_version': '1.0',
+          'protocol_versions': [2],
+          'caps': ['express'],
+        }),
+      );
+      expect((await next())['type'], 'hello.ready');
+      expect(host.supportsExpressions, isTrue);
+      expect(await host.requestExpression('angry'), 'unsupported');
+      final pending = host.requestExpression('happy');
+      final intent = await next();
+      expect(intent['type'], 'pet.intent');
+      expect(intent['expression'], {'name': 'happy', 'duration_ms': 2000});
+      expect(await host.requestExpression('happy'), 'busy');
+      socket.add(
+        jsonEncode({
+          'type': 'pet.intent_result',
+          'version': 2,
+          'id': intent['id'],
+          'status': 'started',
+        }),
+      );
+      expect(await pending, 'started');
+      expect(host.petConnected, isTrue);
+    } finally {
+      await socket?.close();
+      client.close(force: true);
+      await host.close();
+    }
+  });
+
+  test('UI expression is unavailable on disconnect and gated by capability', () async {
+    final host = await PetWssHost.start(address: InternetAddress.loopbackIPv4,
+        port: 0, tls: serverTls(), identity: identity());
+    final client = trustedClient();
+    WebSocket? socket;
+    try {
+      socket = await WebSocket.connect('wss://127.0.0.1:${host.port}/v1/pet',
+        customClient: client, headers: {'Authorization': 'Bearer $token'});
+      final messages = StreamIterator(socket);
+      Future<Map<String, dynamic>> next() async {
+        expect(await messages.moveNext().timeout(const Duration(seconds: 3)), isTrue);
+        return jsonDecode(messages.current as String) as Map<String, dynamic>;
+      }
+      await next();
+      socket.add(jsonEncode({'type': 'pet.hello', 'fw_version': '1.0',
+        'protocol_versions': [2], 'caps': <String>[]}));
+      expect((await next())['type'], 'hello.ready');
+      expect(host.supportsExpressions, isFalse);
+      expect(await host.requestExpression('happy'), 'unsupported');
+      await socket.close();
+      for (var i = 0; i < 100 && host.petConnected; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(await host.requestExpression('happy'), 'unavailable');
+    } finally {
+      await socket?.close();
+      client.close(force: true);
+      await host.close();
+    }
+  });
+
   test(
     'rejects wildcard bind, untrusted TLS and unauthenticated clients',
     () async {
@@ -71,6 +161,18 @@ void main() {
         ),
         throwsArgumentError,
       );
+      for (final invalid in [-1, 1001]) {
+        await expectLater(
+          PetWssHost.start(
+            address: InternetAddress.loopbackIPv4,
+            port: 0,
+            tls: serverTls(),
+            identity: identity(),
+            streamStartupBufferMillis: invalid,
+          ),
+          throwsArgumentError,
+        );
+      }
       final host = await PetWssHost.start(
         address: InternetAddress.loopbackIPv4,
         port: 0,
@@ -371,21 +473,34 @@ void main() {
         final prepare = await next() as Map<String, dynamic>;
         expect(prepare['type'], 'speech.stream.prepare');
         expect(prepare['max_samples'], 288000);
-        expect(engine.sourceStarted.isCompleted, isFalse);
+        // Synthesis overlaps the handshake, but PCM remains withheld.
+        expect(engine.sourceStarted.isCompleted, isTrue);
+        socket.add(jsonEncode({'type': 'ping'}));
+        expect(await next(), {'type': 'pong'});
         socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
         await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
         engine.source.add(Uint8List(1000));
-        expect((await next() as List<int>).length, 960);
+        final first = await next() as List<int>;
+        expect(first.length, 960);
+        var receivedBytes = first.length;
         // The first frame was sent before the second chunk existed.
         engine.source.add(Uint8List(1000));
         unawaited(engine.source.close());
-        expect((await next() as List<int>).length, 960);
-        expect((await next() as List<int>).length, 80);
-        expect(await next(), {
-          'type': 'speech.stream.end',
-          'id': prepare['id'],
-          'samples': 1000,
-        });
+        while (true) {
+          final item = await next();
+          if (item is List<int>) {
+            expect(item.length, inInclusiveRange(2, 960));
+            expect(item.length.isEven, isTrue);
+            receivedBytes += item.length;
+            continue;
+          }
+          expect(item, {
+            'type': 'speech.stream.end',
+            'id': prepare['id'],
+            'samples': receivedBytes ~/ 2,
+          });
+          break;
+        }
         socket.add(
           jsonEncode({
             'type': 'speech.done',
@@ -529,7 +644,8 @@ void main() {
         await engine.playback.future.timeout(const Duration(seconds: 3)),
         isFalse,
       );
-      expect(engine.sourceStarted.isCompleted, isFalse);
+      expect(engine.sourceStarted.isCompleted, isTrue);
+      await engine.sourceCancelled.future.timeout(const Duration(seconds: 3));
       socket.add(jsonEncode({'type': 'ping'}));
       expect(await next(), {'type': 'pong'});
     } finally {
@@ -590,7 +706,15 @@ void main() {
         engine.source.add(Uint8List(960));
         expect((await next() as List<int>).length, 960);
         engine.source.addError(StateError('synthetic failure'));
-        expect(await next(), {'type': 'speech.cancel', 'id': prepare['id']});
+        while (true) {
+          final item = await next();
+          if (item is List<int>) {
+            expect(item.length, 960);
+            continue;
+          }
+          expect(item, {'type': 'speech.cancel', 'id': prepare['id']});
+          break;
+        }
         expect(
           await messages.moveNext().timeout(const Duration(seconds: 3)),
           isFalse,
@@ -604,6 +728,66 @@ void main() {
       }
     },
   );
+
+  test('producer failure before readiness cancels without PCM', () async {
+    final engine = StreamingFakeEngine();
+    final host = await PetWssHost.start(
+      address: InternetAddress.loopbackIPv4,
+      port: 0,
+      tls: serverTls(),
+      identity: identity(),
+      engine: engine,
+      experimentalLeadWait: true,
+    );
+    final client = trustedClient();
+    final socket = await WebSocket.connect(
+      'wss://127.0.0.1:${host.port}/v1/pet',
+      customClient: client,
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    final messages = StreamIterator(socket);
+    Future<dynamic> next() async {
+      expect(
+        await messages.moveNext().timeout(const Duration(seconds: 3)),
+        isTrue,
+      );
+      final value = messages.current;
+      return value is String ? jsonDecode(value) : value;
+    }
+
+    try {
+      await next();
+      socket.add(
+        jsonEncode({
+          'type': 'pet.hello',
+          'fw_version': '1',
+          'protocol_versions': [2],
+          'caps': ['speech_v1', 'speech_stream_v1'],
+        }),
+      );
+      await next();
+      socket.add(jsonEncode({'type': 'stream.start'}));
+      await next();
+      socket.add(Uint8List(1920));
+      await next();
+      socket.add(jsonEncode({'type': 'stream.stop'}));
+      await next();
+      final prepare = await next() as Map<String, dynamic>;
+      await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
+      engine.source.addError(StateError('failure before ready'));
+      expect(await next(), {'type': 'speech.cancel', 'id': prepare['id']});
+      expect(
+        await messages.moveNext().timeout(const Duration(seconds: 3)),
+        isFalse,
+      );
+      expect(engine.playback.isCompleted, isFalse);
+    } finally {
+      await messages.cancel();
+      await socket.close();
+      client.close(force: true);
+      await host.close();
+    }
+  });
 
   test('stream source event count is bounded even for tiny chunks', () async {
     final engine = StreamingFakeEngine();
@@ -739,6 +923,7 @@ void main() {
         tls: serverTls(),
         identity: identity(),
         engine: engine,
+        experimentalLeadWait: false,
       );
       final client = trustedClient();
       final socket = await WebSocket.connect(
@@ -777,11 +962,13 @@ void main() {
         expect(prepare['type'], 'speech.stream.prepare');
         socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
         await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
-        engine.source.add(Uint8List.fromList(List.filled(960, 0x11)));
-        expect(
-          (await next() as List<int>).every((byte) => byte == 0x11),
-          isTrue,
-        );
+        engine.source.add(Uint8List.fromList(List.filled(9600, 0x11)));
+        for (var i = 0; i < 10; i++) {
+          expect(
+            (await next() as List<int>).every((byte) => byte == 0x11),
+            isTrue,
+          );
+        }
         // Leave the producer quiet for several audio frames. The wire must keep
         // receiving 20 ms frames rather than waiting for the next chunk.
         final releaseLateChunk = Future<void>.delayed(
@@ -793,7 +980,7 @@ void main() {
         );
         var silentFrames = 0;
         var sawSecondAudio = false;
-        var totalFrames = 1;
+        var totalFrames = 10;
         while (true) {
           final item = await next();
           if (item is List<int>) {
@@ -815,7 +1002,7 @@ void main() {
           expect(item, {
             'type': 'speech.stream.end',
             'id': prepare['id'],
-            'samples': (silentFrames + 2) * 480,
+            'samples': (silentFrames + 11) * 480,
           });
           break;
         }
@@ -831,7 +1018,410 @@ void main() {
           await engine.playback.future.timeout(const Duration(seconds: 3)),
           isTrue,
         );
-        expect(totalFrames, silentFrames + 2);
+        expect(totalFrames, silentFrames + 11);
+      } finally {
+        await messages.cancel();
+        await socket.close();
+        client.close(force: true);
+        await host.close();
+      }
+    },
+  );
+
+  test(
+    'startup buffer waits for more audio and ends early when complete',
+    () async {
+      final engine = StreamingFakeEngine();
+      final host = await PetWssHost.start(
+        address: InternetAddress.loopbackIPv4,
+        port: 0,
+        tls: serverTls(),
+        identity: identity(),
+        engine: engine,
+        streamStartupBufferMillis: 400,
+      );
+      final client = trustedClient();
+      final socket = await WebSocket.connect(
+        'wss://127.0.0.1:${host.port}/v1/pet',
+        customClient: client,
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      final messages = StreamIterator(socket);
+      Future<dynamic> next() async {
+        expect(
+          await messages.moveNext().timeout(const Duration(seconds: 3)),
+          isTrue,
+        );
+        final value = messages.current;
+        return value is String ? jsonDecode(value) : value;
+      }
+
+      try {
+        await next();
+        socket.add(
+          jsonEncode({
+            'type': 'pet.hello',
+            'fw_version': '1',
+            'protocol_versions': [2],
+            'caps': ['speech_v1', 'speech_stream_v1'],
+          }),
+        );
+        await next();
+        socket.add(jsonEncode({'type': 'stream.start'}));
+        await next();
+        socket.add(Uint8List(1920));
+        await next();
+        socket.add(jsonEncode({'type': 'stream.stop'}));
+        await next();
+        final prepare = await next() as Map<String, dynamic>;
+        socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
+        await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
+        engine.source.add(Uint8List.fromList(List.filled(960, 0x11)));
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        socket.add(jsonEncode({'type': 'ping'}));
+        // A PCM frame here would mean the startup wait was bypassed.
+        expect(await next(), {'type': 'pong'});
+        engine.source.add(Uint8List.fromList(List.filled(960, 0x22)));
+        unawaited(engine.source.close());
+        expect((await next() as List<int>).every((b) => b == 0x11), isTrue);
+        expect((await next() as List<int>).every((b) => b == 0x22), isTrue);
+        expect(await next(), {
+          'type': 'speech.stream.end',
+          'id': prepare['id'],
+          'samples': 960,
+        });
+        socket.add(
+          jsonEncode({
+            'type': 'speech.done',
+            'id': prepare['id'],
+            'status': 'completed',
+          }),
+        );
+        expect(
+          await engine.playback.future.timeout(const Duration(seconds: 3)),
+          isTrue,
+        );
+      } finally {
+        await messages.cancel();
+        await socket.close();
+        client.close(force: true);
+        await host.close();
+      }
+    },
+  );
+
+  test(
+    'experimental lead wait avoids early silence for short producer gaps',
+    () async {
+      final engine = StreamingFakeEngine();
+      final host = await PetWssHost.start(
+        address: InternetAddress.loopbackIPv4,
+        port: 0,
+        tls: serverTls(),
+        identity: identity(),
+        engine: engine,
+        experimentalLeadWait: true,
+      );
+      final client = trustedClient();
+      final socket = await WebSocket.connect(
+        'wss://127.0.0.1:${host.port}/v1/pet',
+        customClient: client,
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      final messages = StreamIterator(socket);
+      Future<dynamic> next() async {
+        expect(
+          await messages.moveNext().timeout(const Duration(seconds: 3)),
+          isTrue,
+        );
+        final value = messages.current;
+        return value is String ? jsonDecode(value) : value;
+      }
+
+      try {
+        await next();
+        socket.add(
+          jsonEncode({
+            'type': 'pet.hello',
+            'fw_version': '1',
+            'protocol_versions': [2],
+            'caps': ['speech_v1', 'speech_stream_v1'],
+          }),
+        );
+        await next();
+        socket.add(jsonEncode({'type': 'stream.start'}));
+        await next();
+        socket.add(Uint8List(1920));
+        await next();
+        socket.add(jsonEncode({'type': 'stream.stop'}));
+        await next();
+        final prepare = await next() as Map<String, dynamic>;
+        socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
+        await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
+        engine.source.add(Uint8List.fromList(List.filled(9600, 0x11)));
+        for (var i = 0; i < 10; i++) {
+          expect((await next() as List<int>).every((b) => b == 0x11), isTrue);
+        }
+        // Keep a partial callback until a complete frame is available when
+        // earlier audio still provides a playback cushion.
+        engine.source.add(Uint8List.fromList(List.filled(100, 0x22)));
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        engine.source.add(Uint8List.fromList(List.filled(860, 0x22)));
+        unawaited(engine.source.close());
+        expect((await next() as List<int>).every((b) => b == 0x22), isTrue);
+        expect(await next(), {
+          'type': 'speech.stream.end',
+          'id': prepare['id'],
+          'samples': 5280,
+        });
+        socket.add(
+          jsonEncode({
+            'type': 'speech.done',
+            'id': prepare['id'],
+            'status': 'completed',
+          }),
+        );
+        expect(
+          await engine.playback.future.timeout(const Duration(seconds: 3)),
+          isTrue,
+        );
+      } finally {
+        await messages.cancel();
+        await socket.close();
+        client.close(force: true);
+        await host.close();
+      }
+    },
+  );
+
+  test('experimental lead wait still cancels a sustained stall', () async {
+    final engine = StreamingFakeEngine();
+    final host = await PetWssHost.start(
+      address: InternetAddress.loopbackIPv4,
+      port: 0,
+      tls: serverTls(),
+      identity: identity(),
+      engine: engine,
+      experimentalLeadWait: true,
+    );
+    final client = trustedClient();
+    final socket = await WebSocket.connect(
+      'wss://127.0.0.1:${host.port}/v1/pet',
+      customClient: client,
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    final messages = StreamIterator(socket);
+    Future<dynamic> next() async {
+      expect(
+        await messages.moveNext().timeout(const Duration(seconds: 4)),
+        isTrue,
+      );
+      final value = messages.current;
+      return value is String ? jsonDecode(value) : value;
+    }
+
+    try {
+      await next();
+      socket.add(
+        jsonEncode({
+          'type': 'pet.hello',
+          'fw_version': '1',
+          'protocol_versions': [2],
+          'caps': ['speech_v1', 'speech_stream_v1'],
+        }),
+      );
+      await next();
+      socket.add(jsonEncode({'type': 'stream.start'}));
+      await next();
+      socket.add(Uint8List(1920));
+      await next();
+      socket.add(jsonEncode({'type': 'stream.stop'}));
+      await next();
+      final prepare = await next() as Map<String, dynamic>;
+      socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
+      await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
+      engine.source.add(Uint8List.fromList(List.filled(9600, 0x11)));
+      var silenceFrames = 0;
+      while (true) {
+        final item = await next();
+        if (item is List<int>) {
+          if (item.every((b) => b == 0)) silenceFrames++;
+          continue;
+        }
+        expect(item, {'type': 'speech.cancel', 'id': prepare['id']});
+        break;
+      }
+      expect(silenceFrames, 75);
+      expect(
+        await messages.moveNext().timeout(const Duration(seconds: 3)),
+        isFalse,
+      );
+      expect(engine.playback.isCompleted, isFalse);
+    } finally {
+      await messages.cancel();
+      await socket.close();
+      client.close(force: true);
+      await host.close();
+    }
+  });
+
+  test('experimental lead wait pads only near the playback deadline', () async {
+    final engine = StreamingFakeEngine();
+    final host = await PetWssHost.start(
+      address: InternetAddress.loopbackIPv4,
+      port: 0,
+      tls: serverTls(),
+      identity: identity(),
+      engine: engine,
+      experimentalLeadWait: true,
+      streamStartupBufferMillis: 0,
+    );
+    final client = trustedClient();
+    final socket = await WebSocket.connect(
+      'wss://127.0.0.1:${host.port}/v1/pet',
+      customClient: client,
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    final messages = StreamIterator(socket);
+    Future<dynamic> next() async {
+      expect(
+        await messages.moveNext().timeout(const Duration(seconds: 4)),
+        isTrue,
+      );
+      final value = messages.current;
+      return value is String ? jsonDecode(value) : value;
+    }
+
+    try {
+      await next();
+      socket.add(
+        jsonEncode({
+          'type': 'pet.hello',
+          'fw_version': '1',
+          'protocol_versions': [2],
+          'caps': ['speech_v1', 'speech_stream_v1'],
+        }),
+      );
+      await next();
+      socket.add(jsonEncode({'type': 'stream.start'}));
+      await next();
+      socket.add(Uint8List(1920));
+      await next();
+      socket.add(jsonEncode({'type': 'stream.stop'}));
+      await next();
+      final prepare = await next() as Map<String, dynamic>;
+      socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
+      await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
+      // 800 ms of audio, followed by a second chunk at about 900 ms. The
+      // initial 200 ms wire lead must not cause an extra 200 ms of silence.
+      engine.source.add(Uint8List.fromList(List.filled(38400, 0x11)));
+      final release = Future<void>.delayed(
+        const Duration(milliseconds: 900),
+        () {
+          engine.source.add(Uint8List.fromList(List.filled(960, 0x22)));
+          unawaited(engine.source.close());
+        },
+      );
+      var silenceFrames = 0, firstFrames = 0, secondFrames = 0;
+      while (true) {
+        final item = await next();
+        if (item is List<int>) {
+          if (item.every((b) => b == 0x11)) {
+            firstFrames++;
+          } else if (item.every((b) => b == 0x22)) {
+            secondFrames++;
+          } else {
+            expect(item.every((b) => b == 0), isTrue);
+            silenceFrames++;
+          }
+          continue;
+        }
+        expect(firstFrames, 40);
+        expect(secondFrames, 1);
+        expect(silenceFrames, inInclusiveRange(1, 11));
+        expect(item, {
+          'type': 'speech.stream.end',
+          'id': prepare['id'],
+          'samples': (41 + silenceFrames) * 480,
+        });
+        break;
+      }
+      await release;
+      socket.add(
+        jsonEncode({
+          'type': 'speech.done',
+          'id': prepare['id'],
+          'status': 'completed',
+        }),
+      );
+      expect(
+        await engine.playback.future.timeout(const Duration(seconds: 3)),
+        isTrue,
+      );
+    } finally {
+      await messages.cancel();
+      await socket.close();
+      client.close(force: true);
+      await host.close();
+    }
+  });
+
+  test(
+    'disconnect during experimental lead wait cancels the producer',
+    () async {
+      final engine = StreamingFakeEngine();
+      final host = await PetWssHost.start(
+        address: InternetAddress.loopbackIPv4,
+        port: 0,
+        tls: serverTls(),
+        identity: identity(),
+        engine: engine,
+        experimentalLeadWait: true,
+      );
+      final client = trustedClient();
+      final socket = await WebSocket.connect(
+        'wss://127.0.0.1:${host.port}/v1/pet',
+        customClient: client,
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      final messages = StreamIterator(socket);
+      Future<dynamic> next() async {
+        expect(
+          await messages.moveNext().timeout(const Duration(seconds: 3)),
+          isTrue,
+        );
+        final value = messages.current;
+        return value is String ? jsonDecode(value) : value;
+      }
+
+      try {
+        await next();
+        socket.add(
+          jsonEncode({
+            'type': 'pet.hello',
+            'fw_version': '1',
+            'protocol_versions': [2],
+            'caps': ['speech_v1', 'speech_stream_v1'],
+          }),
+        );
+        await next();
+        socket.add(jsonEncode({'type': 'stream.start'}));
+        await next();
+        socket.add(Uint8List(1920));
+        await next();
+        socket.add(jsonEncode({'type': 'stream.stop'}));
+        await next();
+        final prepare = await next() as Map<String, dynamic>;
+        socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
+        await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
+        engine.source.add(Uint8List(9600));
+        for (var i = 0; i < 10; i++) {
+          expect((await next() as List<int>).length, 960);
+        }
+        await messages.cancel();
+        await socket.close();
+        await engine.sourceCancelled.future.timeout(const Duration(seconds: 3));
+        expect(engine.playback.isCompleted, isFalse);
       } finally {
         await messages.cancel();
         await socket.close();

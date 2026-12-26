@@ -9,8 +9,9 @@ import 'verified_models.dart';
 /// Experimental bounded local Whisper worker. The caller controls whether its
 /// output is diagnostic or authoritative; only one job may run at a time.
 class WhisperShadow {
-  WhisperShadow(this.directory);
+  WhisperShadow(this.directory, {this.hashesOfFiles});
   final String directory;
+  final ModelFileHasher? hashesOfFiles;
   static const hashes = <String, String>{
     'base.en-encoder.int8.onnx':
         'ef6b936f4c9b1d90a3b68634b60c4ed8576b26172b33c2535ec0e933c9edb823',
@@ -28,7 +29,7 @@ class WhisperShadow {
   Future<void> _ensureWorker(int generation) async {
     if (_commands != null) return;
     final verification = Stopwatch()..start();
-    await verifyModelFiles(directory, hashes);
+    await verifyModelFiles(directory, hashes, hashesOfFiles: hashesOfFiles);
     debugPrint(
       'KIWI_TIMING: whisper_load_verify_ms=${verification.elapsedMilliseconds}',
     );

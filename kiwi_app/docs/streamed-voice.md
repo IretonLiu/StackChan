@@ -1,13 +1,92 @@
 # Experimental synthesis-time streaming
 
-Status: **experimental; default for negotiated peers, not hardware-cutover
-verified**. Android uses streaming by default only if Kiwi advertises both
-`speech_v1` and `speech_stream_v1`; otherwise it retains complete-PCM
-`speech_v1`. `KIWI_SPEECH_STREAM=false` is an explicit compatibility rollback.
-The separate Kiwi firmware worktree enables its receiver by default via
-`CONFIG_PET_POC_SPEECH_STREAM` (set it to `n` for a device-side complete-PCM
-rollback). The integrated path has simulated TLS/WSS tests; the physical
-streaming test was not yet verified when this was written.
+For the reference architecture comparison and recent measurements, see
+[Voice latency investigation](voice-latency-investigation.md).
+
+Status: **experimental; Pocket TTS is the default on-phone engine, not
+hardware-cutover verified**. Android uses streaming by default only if Kiwi
+advertises both `speech_v1` and `speech_stream_v1`; otherwise it retains
+complete-PCM `speech_v1`. `KIWI_SPEECH_STREAM=false` is an explicit
+compatibility rollback. Kiwi firmware keeps `CONFIG_PET_POC_SPEECH_STREAM` off
+by default pending hardware validation; the supervised test image explicitly
+enabled it. Physical tests have exercised the combined path, but DMA drain,
+tails, underruns and cancellation still need validation.
+
+## Default Pocket TTS path (Kiwi integration)
+
+`KIWI_POCKET_TTS=true` (default) selects the on-phone LiteRT Pocket TTS engine
+through `KiwiPocketTtsBridge.kt` in the `kiwi/pocket_tts` method channel. Its
+graphs and host assets live in the sibling `pocket-tts` directory next to the
+saved Kokoro TTS directory, e.g. `files/kiwi/pocket-tts`. The pinned model
+manifest is `pocketTtsModelHashes` in `lib/pet_backend/verified_models.dart`;
+startup verifies every file before loading. The engine currently uses the
+`alba` voice only (Kyutai Pocket TTS, CC-BY-4.0; voice CC-BY-4.0).
+
+The speech provider streams validated text deltas; `PhoneTurnEngine` waits for
+the complete bounded response and then calls
+`LocalTts.synthesizePcmTextStream`. Pocket TTS starts audio generation from
+its own autoregressive decoder after 8 latent frames (0.64 s), and emits
+streamed PCM while still generating the rest of the reply. There is no regex
+or word-count clause splitting, no minimum-clause-word heuristic, and the
+active Pocket path passes a zero startup buffer to the WSS sender. The 12 s
+sample cap, 32-event cap, 30 s deadline, bounded frame queue, and 1.5 s
+consecutive-silence guard still apply. Cancellation is forwarded to the native
+worker and observed at frame/chunk boundaries.
+
+Pocket bypasses the Kokoro-only speed and pitch resampling settings; its
+natural voice rate and pitch are preserved. Pocket has its own defaults
+(`KIWI_POCKET_TTS_GAIN_PERCENT=150`, `KIWI_POCKET_TTS_SOFT_LIMIT=true`,
+`KIWI_POCKET_TTS_ROBOT_PERCENT=0`) instead of the Kokoro gain/limiter/robot
+settings. Its CPU decoder output has peak ~0.66/rms ~0.12, so the old 320%
+Kokoro gain over-compressed it.
+
+**The Mimi decoder transformer (`pt_mimi_dec_tx`) must run on CPU.** The
+Xclipse GPU delegate corrupts its output on this phone just as reported on
+Mali: a deterministic same-seed comparison measured correlation 0.51 and
+~1.07 dB SNR versus CPU, with GPU FP32 showing the same corruption. The Kiwi
+engine logs `lm:GPU dectx:CPU dec:GPU` by default; `force_gpu.txt` containing
+`dectx` remains an experiment only. To keep CPU decoding fast enough for
+streaming, `pt_mimi_dec_tx_fp16.tflite` is now a 41-frame-input/8-new-frame
+streaming graph (32-frame left context with a runtime early-chunk mask, 14.7
+MB) verified against the full 64-frame reference (max diff ~1e-5 eager,
+correlation 1.0 including short tail chunks). The graph file has the same name
+as before so the manifest key is unchanged; the pinned digest was updated.
+
+A batched causal prompt-prefill graph (`pt_flowlm_prefill_fp16.tflite`, 132 MB,
+SEQ=64) now processes all sentence prompt tokens in one GPU invocation and
+installs the resulting K/V cache before audio generation; the fused one-step
+graph remains for per-frame audio generation. A 25-token prompt now reaches
+first audio in ~0.53 s native (0.54 s bridge), versus ~1.2 s with per-token
+replay; an 8-token cold prompt took 0.69/0.74 s native/bridge. A 25-token phrase
+generated 4.64 s of audio in 4.45 s total, and cancellation clears in ~43 ms.
+The prefill graph matched per-token replay in validation (cond max diff 1e-4,
+TFLite KV max diff 9.5e-6, correlation 1.0). Startup verification now uses a
+native Android SHA-256 bridge (`KiwiModelVerifyBridge.kt`) off the UI thread:
+Pocket's 329 MB manifest verification measured **274 ms** and Whisper's 153 MB
+verification **301 ms** (down from ~3.0 s and 2.19 s in Dart); when Whisper is
+primary, the unused Zipformer manifest is not verified. Pocket LiteRT graph
+loading is ~5.5 s cold, but LiteRT GPU program serialization caches the compiled
+programs: warm graph loading measured **1.67 s** (LM 448 ms, prefill 1.09 s,
+dec 73 ms, dectx CPU 14 ms), saving ~3.9 s per subsequent load; the cold
+cache-writing load is ~6.3 s. Cache files (~310 MB) live in
+`files/kiwi/pocket-tts/.gpu_cache`; all models are still SHA-256 verified
+before load. Parallel GPU graph loading was slower on this driver and was
+reverted.
+
+On-device integration test through the Kiwi bridge with the corrected CPU
+decoder before prefill: prepare/load 5.7 s including manifest verification,
+short phrase first audio 1.13 s, 1.36 s of audio in 2.14 s total; long 5.28 s
+phrase first audio 1.20 s, all 9 chunks in 6.00 s total with sender buffer
+staying ahead of playback; cancellation cleared busy in 43 ms. Native chunk
+intervals were typically 515–682 ms for 640 ms of audio, with the initial
+prefill/lead covering the occasional slow interval. This validates local
+streaming, cancellation and output bounds; physical pet listening is still
+required.
+
+`KIWI_POCKET_TTS=false` is the explicit rollback to the Kokoro path described
+below. In that mode the historical clause-splitting and startup-buffer
+experiments remain available for comparison; they are not used by the default
+Pocket path.
 
 ## Measured behavior
 
@@ -23,14 +102,70 @@ before exposing callbacks and now limits each job to 32 chunks, 12 seconds of
 samples and an absolute 30-second deadline; it does not implement
 consumer-driven native backpressure.
 
+In the Kokoro rollback path, splitting a validated reply at its first
+sufficiently long clause is enabled by default in the prototype. Set
+`KIWI_EXPERIMENTAL_TTS_CLAUSES=false` to restore unsplit synthesis. In a Linux native Kokoro-to-WSS test, the second
+clause arrived too late and the existing 1.5-second gap guard correctly
+cancelled the stream; an unsplit run with the same reply completed. These are
+host results: phone playback, gaps and prosody still need supervised testing.
+
+An independent sender experiment is also enabled by default in the prototype;
+`KIWI_EXPERIMENTAL_STREAM_LEAD_WAIT=false` restores the previous pacing behavior.
+After sending the 200 ms prefill, it estimates remaining
+playback lead from sent samples and a monotonic clock. On a producer gap it
+waits until the estimated lead falls to 40 ms before padding; it rechecks at
+most every 20 ms. This can reduce premature silence caused by sending ahead,
+but the estimate is not a device playback acknowledgement and 40 ms may be
+insufficient under scheduling, network, or DMA jitter. Existing 1.5-second
+consecutive-silence and total-duration bounds still apply. Simulated WSS tests
+cover short and partial chunks, prolonged stalls, disconnect, and failure
+before readiness. An unsplit native Kokoro-to-WSS host test passed with this
+flag, while a slow split native host test still hit the stall guard. Neither
+combination has been hardware-validated; the experiment does not fix slow
+synthesis, and audible continuity still requires testing.
+
+## Startup buffer for synthesis gaps
+
+`KIWI_TTS_STARTUP_BUFFER_MS` defaults to 400 ms for the Kokoro rollback path
+(allowed range 0–1000; set 0 for the earlier behavior); the default Pocket path
+forces 0 ms. Once the first PCM arrives, the sender waits at
+most this long before starting a still-active producer; the clock runs during
+speaker handoff, and completed responses start as soon as ready. This gives
+later clauses a head start but can add up to 400 ms to initial playback. It
+does not guarantee gap-free audio when synthesis is slower than playback, and
+all existing silence, duration and cancellation limits still apply. Hardware
+listening and jitter tests are needed.
+
+## Voice pace and pitch
+
+The prototype can set `KIWI_TTS_SPEED_PERCENT` (native synthesis speed, default
+100) and `KIWI_TTS_PITCH_CENTS` (upward pitch shift in cents, default 0). The
+supervised phone setting is 102 and 200 respectively: the 2-semitone pitch
+resampling also shortens audio, so the combined output is approximately 14.5%
+faster. Output remains 24 kHz PCM. A band-limited resampler keeps state across
+streamed chunks; one extra bounded event is reserved for its filter tail.
+Return to original speed and pitch with 100 and 0. The resampler changes
+formants as well as pitch and still needs physical listening and stutter tests.
+
 ## Required behavior
 
-- Only a fully validated model decision may initiate a handoff. No partial ASR,
-  speculative response or partial tool-call output can start speech.
+- Speech and actions are separate, bounded validated requests started in
+  parallel after the final transcript. The speech request has no tools or
+  action instructions, streams plain-text clauses over SSE, and does not wait
+  for tool validation; the action request has no speech tools. There is **no
+  conversational word or character limit** on the speech response; only
+  technical transport/memory and audio-duration bounds apply. Once punctuation
+  and following whitespace complete a clause, TTS can start on that clause
+  while the rest of the speech response is still arriving. No partial ASR or
+  speculative output is used.
+  Validated rest/end actions wait for the current spoken reply to finish when
+  speech is active, then apply. Speech generation or TTS failure does not block
+  a separately validated action.
 - Negotiate `speech_v1` and `speech_stream_v1`; streaming is the default path
   when both are advertised. A simulated pet test verifies the complete-PCM
   fallback when capability is absent, and the build define can force rollback.
-- Stop capture and wait for Kiwi's readiness before sending PCM. Keep wake,
+- After capture stops, synthesis may overlap the speaker handoff, but the phone
+  must wait for matching Kiwi readiness before sending any PCM. Keep wake,
   microphone ownership, speaker ownership and recording indication under
   firmware control, including cancellation and all failure paths.
 - Bound maximum total samples to 12 seconds, frame size to 480 mono samples,
@@ -46,15 +181,22 @@ consumer-driven native backpressure.
 - The streamed path preserves modulation phase across chunks, but applies the
   existing peak limiter separately to each chunk because future peaks are not
   known. This can change perceived loudness between chunks and differs from
-  full-utterance gain. Do not stack phone and firmware gain; evaluate acoustic
-  safety and transitions before enabling on physical hardware.
+  full-utterance gain. A supervised build may instead use `KIWI_TTS_SOFT_LIMIT=true`
+  to apply fixed-knee dynamic-range compression with digital peak headroom;
+  this changes dynamics and still requires listening. Do not stack phone and
+  firmware gain; a digital limiter does not guarantee safe acoustic volume.
 - Test malformed messages, zero/mismatched lengths, slow synthesis, queue
   limits, producer failure, disconnect, speaker/codec failure, cancellation,
   reconnect and fallback. A CoreS3-specific drain queues more than one full
   stereo DMA ring of silence, checking each direct I2S write before closing the
   speaker; this depends on current board geometry and still needs physical
-  testing. The combined phone/Kiwi path has not yet been exercised on hardware.
+  validation.
 
 Synthetic benchmark tests use app-readable public model files and fixed phrases.
 They replace the debug APK temporarily: back up and restore the exact installed
-APK and preserve app data when running them on a device.
+APK and preserve app data when running them on a device. **Never run Flutter
+instrumentation with a different debug signing key/configuration than the
+installed app**: Android cannot update across signatures and will uninstall it,
+deleting app files and the Keystore-protected secure settings store. Use the
+same signing configuration as the ordinary build (or a separate test
+application ID).

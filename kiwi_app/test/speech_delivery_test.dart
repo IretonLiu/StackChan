@@ -24,6 +24,24 @@ void main() {
     expect(() => pacer.delayAfterFrameMicros(3, 500000), throwsArgumentError);
   });
 
+  test('experimental lead wait preserves a bounded speaker cushion', () {
+    final guard = SpeechStreamLeadGuard();
+    // 200 ms is queued at the moment prefill is sent. Leave 40 ms of
+    // estimated lead and recheck every 20 ms at most.
+    expect(guard.waitMicros(samplesSent: 4800, elapsedMicros: 0), 20000);
+    expect(guard.waitMicros(samplesSent: 4800, elapsedMicros: 150000), 10000);
+    expect(guard.waitMicros(samplesSent: 4800, elapsedMicros: 160000), 0);
+    expect(guard.waitMicros(samplesSent: 4800, elapsedMicros: 250000), 0);
+    expect(
+      () => guard.waitMicros(samplesSent: -1, elapsedMicros: 0),
+      throwsArgumentError,
+    );
+    expect(
+      () => guard.waitMicros(samplesSent: 0, elapsedMicros: -1),
+      throwsArgumentError,
+    );
+  });
+
   test('stream buffer packs chunks and pads a short boundary frame', () {
     final buffer = SpeechStreamBuffer();
     buffer.add(Uint8List.fromList([1, 2, 3, 4]));

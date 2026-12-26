@@ -45,6 +45,8 @@ void main() {
         speakerId: 27,
         modelFile: 'model.int8.onnx',
         threads: 2,
+        // Exercise the explicit unsplit rollback even on slower host CPUs.
+        splitStreamingClauses: false,
       );
       await tts.prepare();
       final engine = PhoneTurnEngine(
@@ -58,7 +60,7 @@ void main() {
           preset: '@preset/test',
           transport: FakeTransport(
             response('start_conversation', {
-              'text': 'It looks lovely today. What have you been up to?',
+              'text': 'It looks lovely today, what have you been up to?',
             }),
           ),
         ),

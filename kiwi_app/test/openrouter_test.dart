@@ -52,7 +52,294 @@ Uint8List reply(
   ),
 );
 
+class FakeSpeechStreamTransport implements SpeechStreamTransport {
+  FakeSpeechStreamTransport(this.chunks, {this.stream});
+  final List<String> chunks;
+  final Stream<Uint8List>? stream;
+  Map<String, dynamic>? request;
+  bool cancelled = false;
+  @override
+  Stream<Uint8List> postStream(String apiKey, Uint8List body) {
+    request = jsonDecode(utf8.decode(body)) as Map<String, dynamic>;
+    return stream ??
+        Stream.fromIterable(chunks.map((chunk) => utf8.encode(chunk)));
+  }
+
+  @override
+  void cancel() {
+    cancelled = true;
+  }
+
+  @override
+  void close() {}
+}
+
+String speechDelta(String? content, {String? finish, Object? toolCalls}) {
+  final delta = <String, Object>{};
+  if (content != null) delta['content'] = content;
+  if (toolCalls != null) delta['tool_calls'] = toolCalls;
+  return 'data: ${jsonEncode({
+    'choices': [
+      {'delta': delta, 'finish_reason': finish},
+    ],
+  })}\n\n';
+}
+
+Uint8List speechReply(
+  String? content, {
+  String reason = 'stop',
+  Object? calls,
+}) => Uint8List.fromList(
+  utf8.encode(
+    jsonEncode({
+      'choices': [
+        {
+          'finish_reason': reason,
+          'message': {
+            'role': 'assistant',
+            'content': content,
+            'tool_calls': calls,
+          },
+        },
+      ],
+    }),
+  ),
+);
+
 void main() {
+  test(
+    'independent speech request has no tools and uses plain content',
+    () async {
+      final transport = FakeTransport(
+        () async => speechReply('  Hello there!  '),
+      );
+      final speech = OpenRouterSpeechClient(
+        preset: '@preset/approved',
+        transport: transport,
+      );
+      final text = await speech.generate(
+        apiKey: 'test-key',
+        finalTranscript: 'Hello',
+        inConversation: true,
+        history: const [
+          ConversationMessage('user', 'Hi'),
+          ConversationMessage('assistant', 'Hey'),
+        ],
+        personality: 'Kiwi is curious.',
+      );
+      expect(text, 'Hello there!');
+      expect(transport.request!.containsKey('tools'), isFalse);
+      expect(transport.request!.containsKey('tool_choice'), isFalse);
+      expect(transport.request!['max_tokens'], 512);
+      expect(
+        () =>
+            OpenRouterSpeechClient(preset: 'not-a-model', transport: transport),
+        throwsArgumentError,
+      );
+      final direct = OpenRouterSpeechClient(
+        preset: 'mistralai/mistral-small-2603',
+        transport: transport,
+      );
+      expect(direct.preset, 'mistralai/mistral-small-2603');
+      direct.close();
+      final messages = transport.request!['messages'] as List;
+      expect(messages.length, 4);
+      expect(messages[1]['content'], 'Hi');
+      expect(messages[2]['content'], 'Hey');
+      expect(messages[3]['content'], 'Hello');
+      expect(messages.first['content'], contains('tool calls'));
+      expect(messages.first['content'], contains('Kiwi is curious.'));
+      speech.close();
+    },
+  );
+
+  test('speech stream yields clauses before the stream finishes', () async {
+    final bytes = StreamController<Uint8List>();
+    final transport = FakeSpeechStreamTransport(const [], stream: bytes.stream);
+    final speech = OpenRouterSpeechClient(
+      preset: 'mistralai/mistral-small-2603',
+      streamTransport: transport,
+    );
+    final iterator = StreamIterator(
+      speech.streamClauses(
+        apiKey: 'test-key',
+        finalTranscript: 'Hello',
+        inConversation: true,
+      ),
+    );
+    try {
+      final first = iterator.moveNext();
+      bytes.add(utf8.encode(speechDelta('Hello there, friend, ')));
+      expect(await first.timeout(const Duration(seconds: 2)), isTrue);
+      expect(iterator.current, 'Hello there, friend,');
+      expect(transport.request!['stream'], isTrue);
+      expect(transport.request!.containsKey('tools'), isFalse);
+      expect(transport.request!['max_tokens'], 512);
+      final second = iterator.moveNext();
+      bytes.add(utf8.encode(speechDelta('how are you?')));
+      bytes.add(utf8.encode(speechDelta(null, finish: 'stop')));
+      bytes.add(utf8.encode('data: [DONE]\n\n'));
+      await bytes.close();
+      expect(await second.timeout(const Duration(seconds: 2)), isTrue);
+      expect(iterator.current, 'how are you?');
+      expect(await iterator.moveNext(), isFalse);
+    } finally {
+      await iterator.cancel();
+      await bytes.close();
+      speech.close();
+    }
+  });
+
+  test('speech stream allows long multi-clause replies', () async {
+    final longReply = OpenRouterSpeechClient(
+      preset: 'mistralai/mistral-small-2603',
+      streamTransport: FakeSpeechStreamTransport([
+        speechDelta('One two three four five six, '),
+        speechDelta('seven eight nine ten eleven twelve thirteen '),
+        speechDelta(
+          'fourteen, fifteen sixteen seventeen eighteen nineteen twenty.',
+        ),
+        speechDelta(null, finish: 'stop'),
+        'data: [DONE]\n\n',
+      ]),
+    );
+    final clauses = await longReply
+        .streamClauses(
+          apiKey: 'test-key',
+          finalTranscript: 'Hello',
+          inConversation: true,
+        )
+        .toList();
+    expect(clauses.length, 3);
+    expect(clauses.join(' ').split(' ').length, 20);
+    longReply.close();
+
+    final incomplete = OpenRouterSpeechClient(
+      preset: 'mistralai/mistral-small-2603',
+      streamTransport: FakeSpeechStreamTransport([
+        speechDelta('Hello there!'),
+        'data: [DONE]\n\n',
+      ]),
+    );
+    await expectLater(
+      incomplete
+          .streamClauses(
+            apiKey: 'test-key',
+            finalTranscript: 'Hello',
+            inConversation: true,
+          )
+          .toList(),
+      throwsFormatException,
+    );
+    incomplete.close();
+
+    final toolCall = OpenRouterSpeechClient(
+      preset: 'mistralai/mistral-small-2603',
+      streamTransport: FakeSpeechStreamTransport([
+        speechDelta(
+          'Hello',
+          toolCalls: [
+            {'type': 'function'},
+          ],
+        ),
+        speechDelta(null, finish: 'stop'),
+      ]),
+    );
+    await expectLater(
+      toolCall
+          .streamClauses(
+            apiKey: 'test-key',
+            finalTranscript: 'Hello',
+            inConversation: true,
+          )
+          .toList(),
+      throwsFormatException,
+    );
+    toolCall.close();
+  });
+
+  test(
+    'speech reply rejects tool calls, truncation and invalid text',
+    () async {
+      for (final bytes in [
+        speechReply('hello', calls: []),
+        speechReply(
+          'hello',
+          calls: [
+            {'type': 'function'},
+          ],
+        ),
+        speechReply('hello', reason: 'length'),
+        speechReply(''),
+        speechReply('x' * 4097),
+        speechReply('bad\u0001'),
+        Uint8List.fromList(utf8.encode('{"choices":[],"choices":[]}')),
+      ]) {
+        final speech = OpenRouterSpeechClient(
+          preset: '@preset/approved',
+          transport: FakeTransport(() async => bytes),
+        );
+        await expectLater(
+          speech.generate(
+            apiKey: 'test-key',
+            finalTranscript: 'Hello',
+            inConversation: true,
+          ),
+          throwsFormatException,
+        );
+        speech.close();
+      }
+    },
+  );
+
+  test(
+    'action-only request excludes speech tools and speech replies',
+    () async {
+      final transport = FakeTransport(
+        () async => reply('react', '{"emotion":"happy"}'),
+      );
+      final client = OpenRouterDecisionClient(
+        preset: '@preset/approved',
+        transport: transport,
+      );
+      final result = await client.decideAction(
+        apiKey: 'test-key',
+        finalTranscript: 'Hello',
+        allowRest: true,
+        inConversation: true,
+      );
+      expect(result.name, 'react');
+      expect(transport.request!['max_tokens'], 512);
+      final tools = transport.request!['tools'] as List;
+      final names = tools.map((t) => t['function']['name']).toList();
+      expect(
+        names,
+        containsAll(['react', 'ignore_turn', 'enter_rest', 'end_conversation']),
+      );
+      expect(names, isNot(contains('speak_reply')));
+      expect(names, isNot(contains('start_conversation')));
+      expect(names, isNot(contains('speak_once')));
+      final speech = FakeTransport(
+        () async => reply('speak_reply', '{"text":"hello"}'),
+      );
+      final rejecting = OpenRouterDecisionClient(
+        preset: '@preset/approved',
+        transport: speech,
+      );
+      await expectLater(
+        rejecting.decideAction(
+          apiKey: 'test-key',
+          finalTranscript: 'Hello',
+          allowRest: false,
+          inConversation: true,
+        ),
+        throwsFormatException,
+      );
+      client.close();
+      rejecting.close();
+    },
+  );
+
   test('strict JSON rejects duplicate and escaped-duplicate keys', () {
     expect(() => decodeStrictJson('{"a":1,"a":2}'), throwsFormatException);
     expect(
@@ -211,4 +498,79 @@ void main() {
     );
     client.close();
   });
+
+  test(
+    'speech stream text yields raw deltas without clause splitting',
+    () async {
+      final bytes = StreamController<Uint8List>();
+      final transport = FakeSpeechStreamTransport([], stream: bytes.stream);
+      final speech = OpenRouterSpeechClient(
+        preset: 'mistralai/mistral-small-2603',
+        streamTransport: transport,
+      );
+      final iterator = StreamIterator(
+        speech.streamText(
+          apiKey: 'test-key',
+          finalTranscript: 'Hello',
+          inConversation: true,
+        ),
+      );
+      try {
+        final first = iterator.moveNext();
+        bytes.add(utf8.encode(speechDelta('Hello there, friend, ')));
+        expect(await first.timeout(const Duration(seconds: 2)), isTrue);
+        expect(iterator.current, 'Hello there, friend, ');
+        expect(transport.request!['stream'], isTrue);
+        expect(transport.request!.containsKey('tools'), isFalse);
+        final second = iterator.moveNext();
+        bytes.add(utf8.encode(speechDelta('how are you?')));
+        bytes.add(utf8.encode(speechDelta(null, finish: 'stop')));
+        bytes.add(utf8.encode('data: [DONE]\n\n'));
+        unawaited(bytes.close());
+        expect(await second.timeout(const Duration(seconds: 2)), isTrue);
+        expect(iterator.current, 'how are you?');
+        expect(await iterator.moveNext(), isFalse);
+      } finally {
+        await iterator.cancel();
+        await bytes.close();
+        speech.close();
+      }
+    },
+  );
+
+  test(
+    'speech stream text rejects empty, incomplete and oversized text',
+    () async {
+      for (final chunks in [
+        [
+          speechDelta('   '),
+          speechDelta(null, finish: 'stop'),
+          'data: [DONE]\n\n',
+        ],
+        [speechDelta('Hello'), 'data: [DONE]\n\n'],
+        [
+          speechDelta('a' * 3000),
+          speechDelta('b' * 3000),
+          speechDelta(null, finish: 'stop'),
+          'data: [DONE]\n\n',
+        ],
+      ]) {
+        final speech = OpenRouterSpeechClient(
+          preset: 'mistralai/mistral-small-2603',
+          streamTransport: FakeSpeechStreamTransport(chunks),
+        );
+        await expectLater(
+          speech
+              .streamText(
+                apiKey: 'test-key',
+                finalTranscript: 'Hello',
+                inConversation: true,
+              )
+              .toList(),
+          throwsFormatException,
+        );
+        speech.close();
+      }
+    },
+  );
 }

@@ -182,8 +182,8 @@ void _workerMain(List<Object> args) {
           minSpeechDuration: 0.16,
           // Sherpa defaults to 5 s and would split a long sentence.
           maxSpeechDuration: 15.0,
-          // Server uses 720 ms of end silence after the detector reports it.
-          minSilenceDuration: 0.72,
+          // Favor faster turn-taking; validate against real conversational pauses.
+          minSilenceDuration: 0.35,
           windowSize: 512,
         ),
         sampleRate: 16000,

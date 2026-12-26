@@ -44,7 +44,14 @@ class PetIdentity {
 /// Experimental one-pet TLS host. It is not started automatically, and is not
 /// production-ready. The supplied engine remains owned by the caller.
 class PetWssHost {
-  PetWssHost._(this._server, this.identity, this.engine, this.onActivity) {
+  PetWssHost._(
+    this._server,
+    this.identity,
+    this.engine,
+    this.onActivity,
+    this.experimentalLeadWait,
+    this.streamStartupBufferMillis,
+  ) {
     _requests = _server.listen((request) {
       unawaited(_handleRequest(request).catchError((Object _) {}));
     }, onError: (_) {});
@@ -53,8 +60,11 @@ class PetWssHost {
   final PetIdentity identity;
   final PetTurnEngine engine;
   final void Function(String event)? onActivity;
+  final bool experimentalLeadWait;
+  final int streamStartupBufferMillis;
   late final StreamSubscription<HttpRequest> _requests;
   WebSocket? _socket;
+  PetWireSession? _session;
   bool _claimed = false, _closed = false, _present = false;
   String _deviceState = 'unknown';
   DateTime? _stateReceivedAt;
@@ -64,6 +74,14 @@ class PetWssHost {
   bool get petConnected => _present && _socket != null && !identity.revoked;
   String get lastDeviceState => _deviceState;
   DateTime? get stateReceivedAt => _stateReceivedAt;
+  bool get supportsExpressions =>
+      petConnected && (_session?.supportsExpressions ?? false);
+
+  Future<String> requestExpression(String name) async {
+    final session = _session;
+    if (!petConnected || session == null) return 'unavailable';
+    return session.requestExpression(name);
+  }
 
   static Future<PetWssHost> start({
     required InternetAddress address,
@@ -72,18 +90,35 @@ class PetWssHost {
     required PetIdentity identity,
     PetTurnEngine engine = const UnavailableTurnEngine(),
     void Function(String)? onActivity,
+    bool experimentalLeadWait = const bool.fromEnvironment(
+      'KIWI_EXPERIMENTAL_STREAM_LEAD_WAIT',
+      defaultValue: true,
+    ),
+    int streamStartupBufferMillis = const int.fromEnvironment(
+      'KIWI_TTS_STARTUP_BUFFER_MS',
+      defaultValue: 400,
+    ),
   }) async {
     if (!_isPrivateV4(address) ||
         port < 0 ||
         port > 65535 ||
+        streamStartupBufferMillis < 0 ||
+        streamStartupBufferMillis > 1000 ||
         identity.revoked) {
       throw ArgumentError(
-        'A private IPv4 address and active identity are required.',
+        'Invalid private address, identity, port, or stream buffer.',
       );
     }
     final server = await HttpServer.bindSecure(address, port, tls);
     server.idleTimeout = const Duration(seconds: 10);
-    return PetWssHost._(server, identity, engine, onActivity);
+    return PetWssHost._(
+      server,
+      identity,
+      engine,
+      onActivity,
+      experimentalLeadWait,
+      streamStartupBufferMillis,
+    );
   }
 
   static bool _isPrivateV4(InternetAddress address) {
@@ -151,7 +186,10 @@ class PetWssHost {
           onActivity?.call('state');
         },
         onActivity: onActivity,
+        experimentalLeadWait: experimentalLeadWait,
+        streamStartupBufferMillis: streamStartupBufferMillis,
       );
+      _session = session;
       debugPrint('KIWI_PET: upgraded, starting session');
       session.start();
       await session.done;
@@ -167,6 +205,7 @@ class PetWssHost {
     } finally {
       _present = false;
       _socket = null;
+      _session = null;
       _claimed = false;
       debugPrint('KIWI_PET: claim released');
     }

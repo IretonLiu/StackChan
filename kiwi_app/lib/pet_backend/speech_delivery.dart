@@ -23,6 +23,24 @@ class SpeechPacer {
   }
 }
 
+/// Experimental estimate of how long sent audio can cover playback after the
+/// receiver's prefill is sent. This is not a device playback acknowledgement.
+/// Keep a conservative margin and validate on hardware before enabling.
+class SpeechStreamLeadGuard {
+  static const safetyMicros = 40000;
+  static const maxWaitMicros = 20000;
+
+  int waitMicros({required int samplesSent, required int elapsedMicros}) {
+    if (samplesSent < 0 || elapsedMicros < 0) {
+      throw ArgumentError('Invalid stream lead estimate.');
+    }
+    final lead = samplesSent * 1000000 ~/ SpeechDelivery.rate - elapsedMicros;
+    final wait = lead - safetyMicros;
+    if (wait <= 0) return 0;
+    return wait < maxWaitMicros ? wait : maxWaitMicros;
+  }
+}
+
 /// One complete device frame and the locally inserted silence it contains.
 class SpeechStreamFrame {
   const SpeechStreamFrame(this.pcm, this.paddingBytes);
@@ -38,6 +56,7 @@ class SpeechStreamBuffer {
   int _offset = 0, _queuedBytes = 0, _receivedBytes = 0, _events = 0;
   bool _finished = false;
   bool get hasAudio => _queuedBytes > 0;
+  bool get hasFullFrame => _queuedBytes >= SpeechDelivery.chunkBytes;
   bool get finished => _finished;
   bool get empty => _queuedBytes == 0;
 
