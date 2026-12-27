@@ -9,7 +9,7 @@
     <application
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
-        android:label="kiwi_companion"
+        android:label="Kiwi"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

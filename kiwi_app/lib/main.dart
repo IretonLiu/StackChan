@@ -4,7 +4,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 
+import 'companion_views.dart';
+import 'immersive_home.dart';
 import 'pet_backend/backend_service.dart';
 import 'phone_backend_panel.dart';
 import 'stackchan_discovery.dart';
@@ -20,7 +23,7 @@ class KiwiApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Kiwi Companion',
+    title: 'Kiwi',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       brightness: Brightness.dark,
@@ -98,62 +101,48 @@ class _CompanionShellState extends State<CompanionShell>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-                  child: AnimatedBuilder(
-                    animation: controller,
-                    builder: (context, _) => page == 0
-                        ? PetHome(
-                            backend: controller.backend,
-                            stagingSettings: controller.backend?.running == true
-                                ? controller.backend!.settings
-                                : null,
-                          )
-                        : ModelScreen(controller: controller),
+  Widget build(BuildContext context) => PopScope(
+    canPop: page == 0,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && page != 0) setState(() => page = 0);
+    },
+    child: Scaffold(
+      body: page == 0
+          ? ImmersiveHome(
+              controller: controller,
+              openModel: () => setState(() => page = 1),
+            )
+          : AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle.light,
+              child: SafeArea(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: Column(
+                      children: [
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: () => setState(() => page = 0),
+                            child: const Text('‹  KIWI'),
+                          ),
+                        ),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                            child: AnimatedBuilder(
+                              animation: controller,
+                              builder: (context, _) =>
+                                  PracticalModelScreen(controller: controller),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-              Container(
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: panel)),
-                ),
-                child: Row(children: [navItem('HOME', 0), navItem('MODEL', 1)]),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-
-  Widget navItem(String label, int index) => Expanded(
-    child: Semantics(
-      selected: page == index,
-      button: true,
-      child: TextButton(
-        onPressed: () => setState(() => page = index),
-        style: TextButton.styleFrom(
-          minimumSize: const Size(48, 56),
-          foregroundColor: page == index ? Colors.white : muted,
-          shape: const RoundedRectangleBorder(),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1,
-          ),
-        ),
-      ),
+            ),
     ),
   );
 }
