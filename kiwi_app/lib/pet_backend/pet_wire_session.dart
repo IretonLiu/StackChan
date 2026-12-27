@@ -32,9 +32,16 @@ class PetWireSession {
       'KIWI_TTS_STARTUP_BUFFER_MS',
       defaultValue: 400,
     ),
+    this.streamTargetLeadMillis = const int.fromEnvironment(
+      'KIWI_STREAM_TARGET_LEAD_MS',
+      defaultValue: 400,
+    ),
   }) {
     if (streamStartupBufferMillis < 0 || streamStartupBufferMillis > 1000) {
       throw ArgumentError('Invalid stream startup buffer.');
+    }
+    if (streamTargetLeadMillis < 0 || streamTargetLeadMillis > 1000) {
+      throw ArgumentError('Invalid stream target lead.');
     }
   }
   final WebSocket socket;
@@ -47,6 +54,7 @@ class PetWireSession {
   final void Function(String)? onActivity;
   final bool experimentalLeadWait;
   final int streamStartupBufferMillis;
+  final int streamTargetLeadMillis;
   final Queue<Uint8List> _frames = Queue();
   StreamSubscription<dynamic>? _subscription;
   final Completer<void> _done = Completer<void>();
@@ -893,6 +901,7 @@ class PetWireSession {
     const initialPrefillFrames = 10; // 200 ms: Kiwi's playback start threshold.
     Stopwatch? clock, paceClock;
     var started = false, totalSilenceMicros = 0, framesSent = 0;
+    int? minLeadMicros, maxLeadMicros;
     bool current() =>
         !_closed &&
         generation == _generation &&
@@ -1021,6 +1030,25 @@ class PetWireSession {
         if (!isAuthorized() || socket.readyState != WebSocket.open) {
           throw StateError('Speech connection unavailable.');
         }
+        var preSendWaitMicros = 0;
+        if (framesSent >= initialPrefillFrames &&
+            streamTargetLeadMillis > 0 &&
+            paceClock != null) {
+          final frameMicros =
+              frame.pcm.length * 1000000 ~/ (SpeechDelivery.rate * 2);
+          final leadAfterMicros =
+              delivery.samples * 1000000 ~/ SpeechDelivery.rate +
+              frameMicros -
+              paceClock.elapsedMicroseconds;
+          final targetMicros = streamTargetLeadMillis * 1000;
+          if (leadAfterMicros > targetMicros) {
+            preSendWaitMicros = leadAfterMicros - targetMicros;
+          }
+        }
+        if (preSendWaitMicros > 0) {
+          await Future<void>.delayed(Duration(microseconds: preSendWaitMicros));
+        }
+        if (!active()) return;
         delivery.recordFrame(frame.pcm);
         clock ??= Stopwatch()..start();
         socket.add(frame.pcm);
@@ -1042,11 +1070,24 @@ class PetWireSession {
           await Future<void>.delayed(Duration.zero);
         } else {
           framesSent++;
-          final delay = pacer.delayAfterFrameMicros(
-            frame.pcm.length,
-            paceClock!.elapsedMicroseconds,
-          );
-          await Future<void>.delayed(Duration(microseconds: delay));
+          if (started && paceClock != null) {
+            final leadMicros =
+                delivery.samples * 1000000 ~/ SpeechDelivery.rate -
+                paceClock.elapsedMicroseconds;
+            minLeadMicros = minLeadMicros == null
+                ? leadMicros
+                : (leadMicros < minLeadMicros ? leadMicros : minLeadMicros);
+            maxLeadMicros = maxLeadMicros == null
+                ? leadMicros
+                : (leadMicros > maxLeadMicros ? leadMicros : maxLeadMicros);
+          }
+          if (streamTargetLeadMillis == 0) {
+            final delay = pacer.delayAfterFrameMicros(
+              frame.pcm.length,
+              paceClock!.elapsedMicroseconds,
+            );
+            await Future<void>.delayed(Duration(microseconds: delay));
+          }
         }
       }
       if (!active()) return;
@@ -1056,7 +1097,9 @@ class PetWireSession {
       debugPrint(
         'KIWI_TIMING: pcm_send_ms=${clock?.elapsedMilliseconds ?? 0} '
         'pcm_audio_ms=${delivery.samples * 1000 ~/ SpeechDelivery.rate} '
-        'inserted_silence_ms=${totalSilenceMicros ~/ 1000}',
+        'inserted_silence_ms=${totalSilenceMicros ~/ 1000} '
+        'lead_min_ms=${(minLeadMicros ?? 0) ~/ 1000} '
+        'lead_max_ms=${(maxLeadMicros ?? 0) ~/ 1000}',
       );
       _send(delivery.end());
       _speechTimer?.cancel();

@@ -26,6 +26,8 @@ class KiwiPocketTtsBridge(messenger: BinaryMessenger) {
 
     @Volatile private var synth: PocketTtsSynthesizer? = null
     @Volatile private var loading = false
+    @Volatile private var closing = false
+    @Volatile private var teardownFailed = false
     @Volatile private var disposed = false
 
     fun setup() {
@@ -45,10 +47,6 @@ class KiwiPocketTtsBridge(messenger: BinaryMessenger) {
             result.error("CLOSED", "Pocket TTS bridge is closed.", null)
             return
         }
-        synth?.let {
-            result.success(mapOf("placements" to it.placements))
-            return
-        }
         val directory = call.argument<String>("directory")
         if (directory == null || directory.isEmpty() || directory.length > 4096 ||
             directory.contains('\u0000')) {
@@ -62,6 +60,15 @@ class KiwiPocketTtsBridge(messenger: BinaryMessenger) {
         loading = true
         executor.execute {
             try {
+                // Check on the worker, after any previously queued close.
+                if (teardownFailed) {
+                    main.post { result.error("CLOSE_FAILED", "Pocket TTS teardown failed; restart the app.", null) }
+                    return@execute
+                }
+                synth?.let {
+                    main.post { result.success(mapOf("placements" to it.placements)) }
+                    return@execute
+                }
                 val created = PocketTtsSynthesizer(directory)
                 if (disposed) {
                     created.close()
@@ -92,7 +99,7 @@ class KiwiPocketTtsBridge(messenger: BinaryMessenger) {
             return
         }
         val engine = synth
-        if (engine == null) {
+        if (engine == null || closing || teardownFailed) {
             result.error("NOT_READY", "Pocket TTS is not loaded.", null)
             return
         }
@@ -173,14 +180,19 @@ class KiwiPocketTtsBridge(messenger: BinaryMessenger) {
 
     private fun close(result: MethodChannel.Result) {
         activeCancel?.set(true)
+        closing = true
         executor.execute {
             try {
                 synth?.close()
+                synth = null
+                main.post { result.success(null) }
             } catch (t: Throwable) {
-                Log.w(TAG, "close failed (${t.javaClass.simpleName})")
+                // Native teardown failure is reported at the method boundary.
+                teardownFailed = true
+                main.post { result.error("CLOSE_FAILED", "Pocket TTS teardown failed.", null) }
+            } finally {
+                closing = false
             }
-            synth = null
-            main.post { result.success(null) }
         }
     }
 

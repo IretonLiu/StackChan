@@ -158,6 +158,7 @@ class OpenRouterHttpsSpeechTransport implements SpeechStreamTransport {
   @override
   Stream<Uint8List> postStream(String apiKey, Uint8List body) async* {
     final generation = _generation;
+    final timer = Stopwatch()..start();
     final client = _client ??= HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
     final request = await client.postUrl(
@@ -174,17 +175,38 @@ class OpenRouterHttpsSpeechTransport implements SpeechStreamTransport {
       final response = await request.close().timeout(
         const Duration(seconds: 20),
       );
+      final headersMs = timer.elapsedMilliseconds;
       if (generation != _generation) throw const DecisionCancelled();
       if (response.statusCode != 200) {
-        debugPrint('KIWI_PROVIDER: speech_http_status=${response.statusCode}');
+        debugPrint(
+          'KIWI_TIMING: provider_speech_headers_ms=$headersMs '
+          'http_status=${response.statusCode}',
+        );
         await response.drain<void>();
         throw OpenRouterException(
           'Speech provider returned HTTP ${response.statusCode}.',
         );
       }
-      await for (final chunk in response.timeout(const Duration(seconds: 20))) {
-        if (generation != _generation) throw const DecisionCancelled();
-        if (chunk.isNotEmpty) yield Uint8List.fromList(chunk);
+      int? firstChunkMs, completeMs;
+      var bytes = 0;
+      try {
+        await for (final chunk in response.timeout(
+          const Duration(seconds: 20),
+        )) {
+          if (generation != _generation) throw const DecisionCancelled();
+          if (chunk.isNotEmpty) {
+            firstChunkMs ??= timer.elapsedMilliseconds;
+            bytes += chunk.length;
+            yield Uint8List.fromList(chunk);
+          }
+        }
+        completeMs = timer.elapsedMilliseconds;
+      } finally {
+        debugPrint(
+          'KIWI_TIMING: provider_speech_headers_ms=$headersMs '
+          'first_chunk_ms=${firstChunkMs ?? -1} '
+          'complete_ms=${completeMs ?? timer.elapsedMilliseconds} bytes=$bytes',
+        );
       }
     } finally {
       if (identical(_request, request)) _request = null;
@@ -618,7 +640,19 @@ class OpenRouterSpeechClient {
       apiKey,
       Uint8List.fromList(utf8.encode(jsonEncode(body))),
     );
-    final lines = utf8.decoder.bind(bytes).transform(const LineSplitter());
+    // Enforce the wire limit before decoding or LineSplitter can buffer an
+    // arbitrarily long unterminated line. The limit includes SSE framing.
+    final bounded = (() async* {
+      var total = 0;
+      await for (final chunk in bytes) {
+        total += chunk.length;
+        if (total > 256 * 1024) {
+          throw const FormatException('Speech stream byte limit exceeded.');
+        }
+        yield chunk;
+      }
+    })();
+    final lines = utf8.decoder.bind(bounded).transform(const LineSplitter());
     await for (final line in lines) {
       if (_closed || generation != _generation) {
         throw const DecisionCancelled();

@@ -51,6 +51,7 @@ class PetWssHost {
     this.onActivity,
     this.experimentalLeadWait,
     this.streamStartupBufferMillis,
+    this.streamTargetLeadMillis,
   ) {
     _requests = _server.listen((request) {
       unawaited(_handleRequest(request).catchError((Object _) {}));
@@ -62,6 +63,7 @@ class PetWssHost {
   final void Function(String event)? onActivity;
   final bool experimentalLeadWait;
   final int streamStartupBufferMillis;
+  final int streamTargetLeadMillis;
   late final StreamSubscription<HttpRequest> _requests;
   WebSocket? _socket;
   PetWireSession? _session;
@@ -98,12 +100,18 @@ class PetWssHost {
       'KIWI_TTS_STARTUP_BUFFER_MS',
       defaultValue: 400,
     ),
+    int streamTargetLeadMillis = const int.fromEnvironment(
+      'KIWI_STREAM_TARGET_LEAD_MS',
+      defaultValue: 400,
+    ),
   }) async {
     if (!_isPrivateV4(address) ||
         port < 0 ||
         port > 65535 ||
         streamStartupBufferMillis < 0 ||
         streamStartupBufferMillis > 1000 ||
+        streamTargetLeadMillis < 0 ||
+        streamTargetLeadMillis > 1000 ||
         identity.revoked) {
       throw ArgumentError(
         'Invalid private address, identity, port, or stream buffer.',
@@ -118,6 +126,7 @@ class PetWssHost {
       onActivity,
       experimentalLeadWait,
       streamStartupBufferMillis,
+      streamTargetLeadMillis,
     );
   }
 
@@ -177,6 +186,12 @@ class PetWssHost {
         isAuthorized: () => !_closed && !identity.revoked,
         validHello: _validHello,
         onPresence: (value) {
+          // A previous session's snapshot is not evidence about this session.
+          // The negotiated state_v1 peer will send a new requested snapshot.
+          if (value) {
+            _deviceState = 'unknown';
+            _stateReceivedAt = null;
+          }
           _present = value;
           onActivity?.call(value ? 'connected' : 'idle');
         },
@@ -188,6 +203,7 @@ class PetWssHost {
         onActivity: onActivity,
         experimentalLeadWait: experimentalLeadWait,
         streamStartupBufferMillis: streamStartupBufferMillis,
+        streamTargetLeadMillis: streamTargetLeadMillis,
       );
       _session = session;
       debugPrint('KIWI_PET: upgraded, starting session');

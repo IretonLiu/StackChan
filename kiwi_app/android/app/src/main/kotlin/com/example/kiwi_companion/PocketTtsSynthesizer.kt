@@ -169,19 +169,37 @@ class PocketTtsSynthesizer(directory: String) : Closeable {
     // with force_gpu.txt containing "dectx".
     private val forceGpu = overrideSet("force_gpu.txt")
     private val lmP = load(LM, "lm")
-    private val prefillP = load(PREFILL, "prefill")
+    // The Xclipse GPU delegate also corrupts the prefill transformer output
+    // (same class of problem as dectx); keep it on CPU by default.
+    private val prefillP =
+        if ("prefill" in forceGpu) load(PREFILL, "prefill")
+        else {
+            val started = System.nanoTime()
+            val options = CompiledModel.Options(Accelerator.CPU)
+            options.cpuOptions = CompiledModel.CpuOptions(numThreads = 4)
+            val model = CompiledModel.create(
+                path(PREFILL).absolutePath, options, null
+            )
+            android.util.Log.i(
+                "KiwiPocketTTS",
+                "load prefill placement=CPU4 ms=${(System.nanoTime() - started) / 1_000_000}",
+            )
+            model to "CPU4"
+        }
     private val dectxP =
         if ("dectx" in forceGpu) load(DEC_TX, "dectx")
         else {
             val started = System.nanoTime()
+            val options = CompiledModel.Options(Accelerator.CPU)
+            options.cpuOptions = CompiledModel.CpuOptions(numThreads = 4)
             val model = CompiledModel.create(
-                path(DEC_TX).absolutePath, CompiledModel.Options(Accelerator.CPU), null
+                path(DEC_TX).absolutePath, options, null
             )
             android.util.Log.i(
                 "KiwiPocketTTS",
-                "load dectx placement=CPU ms=${(System.nanoTime() - started) / 1_000_000}",
+                "load dectx placement=CPU4 ms=${(System.nanoTime() - started) / 1_000_000}",
             )
-            model to "CPU"
+            model to "CPU4"
         }
     private val deconlyP = load(DECONLY, "dec")
     private val lm = lmP.first
@@ -406,6 +424,10 @@ class PocketTtsSynthesizer(directory: String) : Closeable {
         private val txLat = FloatArray(TX_INPUT * LDIM)
         private val txBias = FloatArray(TX_SEQ)
         private var decodedFrames = 0
+        var lastTxMs = 0L
+            private set
+        var lastSeanetMs = 0L
+            private set
 
         private fun fillNeutralBlock() {
             for (i in 0 until TX_INPUT) {
@@ -443,10 +465,12 @@ class PocketTtsSynthesizer(directory: String) : Closeable {
             val validStart = v0 * UPS
             val validEnd = (TX_CONTEXT + newCount) * UPS
             for (pos in validStart until validEnd) txBias[pos] = 0f
+            val txStarted = System.nanoTime()
             dectxIn[0].writeFloat(txLat)
             dectxIn[1].writeFloat(txBias)
             dectx.run(dectxIn, dectxOut)
             val out = dectxOut[0].readFloat()
+            lastTxMs = (System.nanoTime() - txStarted) / 1_000_000
             val take = newCount * UPS
             for (c in 0 until MIMI_D) {
                 System.arraycopy(
@@ -466,9 +490,11 @@ class PocketTtsSynthesizer(directory: String) : Closeable {
                     featWin, c * S_DEC, count * UPS,
                 )
             }
+            val seanetStarted = System.nanoTime()
             deconlyIn[0].writeFloat(featWin)
             deconly.run(deconlyIn, deconlyOut)
             val wav = deconlyOut[0].readFloat()
+            lastSeanetMs = (System.nanoTime() - seanetStarted) / 1_000_000
             val offset = from - windowStart
             val result = FloatArray(newCount * SPF) {
                 wav[(offset * SPF) + it].coerceIn(-1f, 1f)
@@ -526,7 +552,9 @@ class PocketTtsSynthesizer(directory: String) : Closeable {
     ): GenerationOutcome {
         resetToVoice()
         if (isCancelled()) return GenerationOutcome(0, true)
+        val prefillStarted = System.nanoTime()
         prefillTokens(ids)
+        val prefillMs = (System.nanoTime() - prefillStarted) / 1_000_000
         if (isCancelled()) return GenerationOutcome(0, true)
         val estimate = ceil((ids.size / TOKENS_PER_SECOND + GEN_SECONDS_PADDING) * FRAME_RATE)
         val maxGen = minOf(estimate.toInt(), PMAX - pos - 1)
@@ -535,36 +563,50 @@ class PocketTtsSynthesizer(directory: String) : Closeable {
         var eosStep = -1
         val streamDecoder = StreamDecoder()
         var cancelled = false
+        var chunkStepNs = 0L
         for (g in 0 until maxGen) {
             if (isCancelled()) { cancelled = true; break }
             val noise = FloatArray(LDIM) {
                 (rnd.nextGaussian() * sqrt(TEMP.toDouble())).toFloat()
             }
+            val stepStarted = System.nanoTime()
             val (lat, eosLogit) = step(emb, noise)
+            chunkStepNs += System.nanoTime() - stepStarted
             if (eosLogit > EOS_THRESHOLD && eosStep < 0) eosStep = g
             if (eosStep >= 0 && g >= eosStep + framesAfterEos) break
             latents.add(lat)
             emb = projectLatent(lat)
             if (latents.size % STREAM_FRAMES == 0) {
                 if (isCancelled()) { cancelled = true; break }
+                val decodeStarted = System.nanoTime()
                 val pcm = streamDecoder.decodeUpTo(latents, latents.size)
+                val decodeMs = (System.nanoTime() - decodeStarted) / 1_000_000
                 if (pcm.isNotEmpty() && !isCancelled()) {
                     val atMs = (System.nanoTime() - startNs) / 1_000_000
                     android.util.Log.i(
                         "KiwiPocketTTS",
-                        "stream_chunk frames=${latents.size} samples=${pcm.size} at_ms=$atMs",
+                        "stream_chunk frames=${latents.size} samples=${pcm.size} at_ms=$atMs " +
+                            "prefill_ms=$prefillMs step_ms=${chunkStepNs / 1_000_000} " +
+                            "decode_ms=$decodeMs tx_ms=${streamDecoder.lastTxMs} " +
+                            "seanet_ms=${streamDecoder.lastSeanetMs}",
                     )
                     onChunk(pcm)
                 }
+                chunkStepNs = 0L
             }
         }
         if (!cancelled && !isCancelled() && latents.isNotEmpty()) {
+            val decodeStarted = System.nanoTime()
             val tail = streamDecoder.decodeUpTo(latents, latents.size)
+            val decodeMs = (System.nanoTime() - decodeStarted) / 1_000_000
             if (tail.isNotEmpty()) {
                 val atMs = (System.nanoTime() - startNs) / 1_000_000
                 android.util.Log.i(
                     "KiwiPocketTTS",
-                    "stream_chunk frames=${latents.size} samples=${tail.size} at_ms=$atMs",
+                    "stream_chunk frames=${latents.size} samples=${tail.size} at_ms=$atMs " +
+                        "prefill_ms=$prefillMs step_ms=${chunkStepNs / 1_000_000} " +
+                        "decode_ms=$decodeMs tx_ms=${streamDecoder.lastTxMs} " +
+                        "seanet_ms=${streamDecoder.lastSeanetMs}",
                 )
                 onChunk(tail)
             }

@@ -118,36 +118,56 @@ void main() {
     }
   });
 
-  test('UI expression is unavailable on disconnect and gated by capability', () async {
-    final host = await PetWssHost.start(address: InternetAddress.loopbackIPv4,
-        port: 0, tls: serverTls(), identity: identity());
-    final client = trustedClient();
-    WebSocket? socket;
-    try {
-      socket = await WebSocket.connect('wss://127.0.0.1:${host.port}/v1/pet',
-        customClient: client, headers: {'Authorization': 'Bearer $token'});
-      final messages = StreamIterator(socket);
-      Future<Map<String, dynamic>> next() async {
-        expect(await messages.moveNext().timeout(const Duration(seconds: 3)), isTrue);
-        return jsonDecode(messages.current as String) as Map<String, dynamic>;
+  test(
+    'UI expression is unavailable on disconnect and gated by capability',
+    () async {
+      final host = await PetWssHost.start(
+        address: InternetAddress.loopbackIPv4,
+        port: 0,
+        tls: serverTls(),
+        identity: identity(),
+      );
+      final client = trustedClient();
+      WebSocket? socket;
+      try {
+        socket = await WebSocket.connect(
+          'wss://127.0.0.1:${host.port}/v1/pet',
+          customClient: client,
+          headers: {'Authorization': 'Bearer $token'},
+        );
+        final messages = StreamIterator(socket);
+        Future<Map<String, dynamic>> next() async {
+          expect(
+            await messages.moveNext().timeout(const Duration(seconds: 3)),
+            isTrue,
+          );
+          return jsonDecode(messages.current as String) as Map<String, dynamic>;
+        }
+
+        await next();
+        socket.add(
+          jsonEncode({
+            'type': 'pet.hello',
+            'fw_version': '1.0',
+            'protocol_versions': [2],
+            'caps': <String>[],
+          }),
+        );
+        expect((await next())['type'], 'hello.ready');
+        expect(host.supportsExpressions, isFalse);
+        expect(await host.requestExpression('happy'), 'unsupported');
+        await socket.close();
+        for (var i = 0; i < 100 && host.petConnected; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(await host.requestExpression('happy'), 'unavailable');
+      } finally {
+        await socket?.close();
+        client.close(force: true);
+        await host.close();
       }
-      await next();
-      socket.add(jsonEncode({'type': 'pet.hello', 'fw_version': '1.0',
-        'protocol_versions': [2], 'caps': <String>[]}));
-      expect((await next())['type'], 'hello.ready');
-      expect(host.supportsExpressions, isFalse);
-      expect(await host.requestExpression('happy'), 'unsupported');
-      await socket.close();
-      for (var i = 0; i < 100 && host.petConnected; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-      expect(await host.requestExpression('happy'), 'unavailable');
-    } finally {
-      await socket?.close();
-      client.close(force: true);
-      await host.close();
-    }
-  });
+    },
+  );
 
   test(
     'rejects wildcard bind, untrusted TLS and unauthenticated clients',

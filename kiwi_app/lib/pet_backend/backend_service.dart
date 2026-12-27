@@ -298,7 +298,10 @@ class PhoneBackend implements PhoneBackendStatus {
         engine: engine,
         onActivity: _onHostActivity,
         streamStartupBufferMillis: _usePocketTts
-            ? 0
+            ? const int.fromEnvironment(
+                'KIWI_POCKET_TTS_STARTUP_BUFFER_MS',
+                defaultValue: 150,
+              )
             : const int.fromEnvironment(
                 'KIWI_TTS_STARTUP_BUFFER_MS',
                 defaultValue: 400,
@@ -402,7 +405,10 @@ class PhoneBackend implements PhoneBackendStatus {
         engine: engine,
         onActivity: _onHostActivity,
         streamStartupBufferMillis: _usePocketTts
-            ? 0
+            ? const int.fromEnvironment(
+                'KIWI_POCKET_TTS_STARTUP_BUFFER_MS',
+                defaultValue: 150,
+              )
             : const int.fromEnvironment(
                 'KIWI_TTS_STARTUP_BUFFER_MS',
                 defaultValue: 400,

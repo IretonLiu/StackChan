@@ -107,6 +107,30 @@ Uint8List speechReply(
 );
 
 void main() {
+  test('rejects an unterminated SSE response before line splitting', () async {
+    final transport = FakeSpeechStreamTransport(
+      [],
+      stream: Stream.fromIterable([
+        Uint8List(128 * 1024),
+        Uint8List(128 * 1024 + 1),
+      ]),
+    );
+    final client = OpenRouterSpeechClient(
+      preset: '@preset/test',
+      streamTransport: transport,
+    );
+    await expectLater(
+      client
+          .streamText(
+            apiKey: 'test-key',
+            finalTranscript: 'hello',
+            inConversation: false,
+          )
+          .toList(),
+      throwsA(isA<FormatException>()),
+    );
+    client.close();
+  });
   test(
     'independent speech request has no tools and uses plain content',
     () async {

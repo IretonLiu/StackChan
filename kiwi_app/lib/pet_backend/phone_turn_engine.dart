@@ -95,7 +95,9 @@ class PhoneTurnEngine
   final WhisperShadow? _whisperShadow;
   final WhisperShadow? _whisperPrimary;
   final bool allowRest, streamingEnabled;
-  bool _restSupported, _streamingSupported = false;
+  // Direct users retain the legacy default; negotiated sessions explicitly
+  // disable speech unless the device advertises playback support.
+  bool _restSupported, _streamingSupported = false, _speechSupported = true;
   final String personality;
 
   LocalVad? _vad;
@@ -108,7 +110,6 @@ class PhoneTurnEngine
   (String, String, bool)? _pendingSpeech;
   PetDecision? _deferredAfterSpeech;
   int _actionRequests = 0;
-  bool _speechPipelineActive = false;
   StreamController<String>? _speechClauses;
   StreamSubscription<String>? _speechTextSubscription;
 
@@ -236,7 +237,7 @@ class PhoneTurnEngine
           apiKey: key,
           finalTranscript: transcript,
           allowRest: _restSupported,
-          allowSpeech: _inConversation || trigger,
+          allowSpeech: _speechSupported && (_inConversation || trigger),
           inConversation: _inConversation,
           history: history,
           personality: personality,
@@ -270,7 +271,7 @@ class PhoneTurnEngine
           generation: generation,
         );
       }
-      final wantsSpeech = _inConversation || trigger;
+      final wantsSpeech = _speechSupported && (_inConversation || trigger);
       final actionFuture = _llm.decideAction(
         apiKey: key,
         finalTranscript: transcript,
@@ -290,27 +291,20 @@ class PhoneTurnEngine
         _applyAction(decision, speechActive: false);
         return null;
       }
+      // Resolve the action before handing speech to the session: after the
+      // handoff the turn boundary can no longer report an action failure.
       _actionRequests++;
-      _speechPipelineActive = true;
-      final trackedAction = actionFuture.whenComplete(() {
-        if (_actionRequests > 0) _actionRequests--;
-      });
-      unawaited(
-        trackedAction.then<void>(
-          (decision) {
-            if (_closed || generation != _generation) return;
-            debugPrint(
-              'KIWI_TURN: action ${sw.elapsedMilliseconds}ms decision=${decision.name}',
-            );
-            _applyAction(decision, speechActive: _speechPipelineActive);
-          },
-          onError: (Object error, StackTrace _) {
-            if (!_closed && generation == _generation) {
-              debugPrint('KIWI_TURN: action failed ${error.runtimeType}');
-            }
-          },
-        ),
+      final PetDecision action;
+      try {
+        action = await actionFuture;
+      } finally {
+        _actionRequests--;
+      }
+      if (_closed || generation != _generation) return null;
+      debugPrint(
+        'KIWI_TURN: action ${sw.elapsedMilliseconds}ms decision=${action.name}',
       );
+      _applyAction(action, speechActive: true);
       if (_tts.usesPocket) {
         final parts = <String>[];
         final speechDone = Completer<String>();
@@ -348,7 +342,6 @@ class PhoneTurnEngine
                   speechDone.completeError(error, stack);
                 }
                 debugPrint('KIWI_TURN: speech failed ${error.runtimeType}');
-                _speechPipelineActive = false;
                 _releaseDeferredAction();
               },
               onDone: () {
@@ -391,11 +384,12 @@ class PhoneTurnEngine
           _pendingSpeech = (transcript.trim(), speechText, trigger);
           return audio;
         } on Object {
+          // Provider or synthesis failure must reach the session boundary,
+          // after releasing any action deferred for this speech.
           if (!_closed && generation == _generation) {
-            _speechPipelineActive = false;
             _releaseDeferredAction();
           }
-          return null;
+          rethrow;
         }
       }
       final clauses = StreamController<String>();
@@ -439,7 +433,6 @@ class PhoneTurnEngine
                 speechDone.completeError(error, stack);
               }
               debugPrint('KIWI_TURN: speech failed ${error.runtimeType}');
-              _speechPipelineActive = false;
               _releaseDeferredAction();
             },
             onDone: () {
@@ -481,11 +474,12 @@ class PhoneTurnEngine
         _pendingSpeech = (transcript.trim(), speechText, trigger);
         return audio;
       } on Object {
+        // Provider or synthesis failure must reach the session boundary,
+        // after releasing any action deferred for this speech.
         if (!_closed && generation == _generation) {
-          _speechPipelineActive = false;
           _releaseDeferredAction();
         }
-        return null;
+        rethrow;
       }
     } finally {
       _turning = false;
@@ -586,6 +580,7 @@ class PhoneTurnEngine
   @override
   void setCapabilities(Set<String> capabilities) {
     _restSupported = capabilities.contains('rest');
+    _speechSupported = capabilities.contains('speech_v1');
     _streamingSupported =
         capabilities.contains('speech_v1') &&
         capabilities.contains('speech_stream_v1');
@@ -600,7 +595,6 @@ class PhoneTurnEngine
   void speechCompleted(bool completed) {
     final pending = _pendingSpeech;
     _pendingSpeech = null;
-    _speechPipelineActive = false;
     if (completed && pending != null) {
       if (pending.$3) {
         _history.clear();
@@ -637,14 +631,12 @@ class PhoneTurnEngine
     _history.clear();
     _pendingSpeech = null;
     _deferredAfterSpeech = null;
-    _speechPipelineActive = false;
   }
 
   @override
   Future<void> cancelTurn() async {
     _pendingSpeech = null;
     _deferredAfterSpeech = null;
-    _speechPipelineActive = false;
     _cancelSpeechSource();
     _generation++;
     _asr.cancel();

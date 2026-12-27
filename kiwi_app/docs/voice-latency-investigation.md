@@ -393,6 +393,50 @@ This is the current graph-load speedup. Keeping the native Pocket graphs
 resident across foreground stop/resume (rather than only relying on the warm
 disk cache) is a possible further reduction if needed.
 
+## Playback cushion and CPU decoder threads (2026-12-26)
+
+A 15-turn physical session showed Pocket first audio stable at 631–712 ms and
+chunk intervals 393–611 ms (avg 538 ms) for 640 ms audio, with no sender-inserted
+silence. However the sender paced at exact realtime after the 200 ms prefill, so
+after the first chunk gap only ~30–100 ms of playback cushion remained; any
+Wi-Fi/scheduler jitter could underrun the device. The session also showed
+provider variance (usually ~0.9–1.9 s, with one ~8 s completion stall) while
+actions ran in parallel and did not block speech.
+
+Implemented bounded send-ahead pacing (400 ms target lead) and a 150 ms Pocket
+startup buffer; the PCM log now reports `lead_min_ms/lead_max_ms`
+(`KIWI_STREAM_TARGET_LEAD_MS`, `KIWI_POCKET_TTS_STARTUP_BUFFER_MS`) and the
+speech provider logs `headers_ms/first_chunk_ms/complete_ms`.
+
+A follow-up session still showed large `inserted_silence_ms` (240–2,240 ms) and
+chunk intervals of 750–880 ms. Per-chunk native stage timing identified the
+cause: the CPU `dectx` graph was using too few XNNPACK threads. Setting
+`CompiledModel.CpuOptions(numThreads = 4)` on `dectx` reduced its per-chunk cost
+to ~75 ms; an integration run measured `step_ms` ~157–235 ms, `decode_ms`
+~118–167 ms (`tx_ms` ~74–107, `seanet_ms` ~42–59) per 640 ms audio chunk, so
+chunks complete every ~300–345 ms (~1.8× realtime), with first audio **377–534 ms**
+native and cancellation clearing in 43 ms. `dectx` remains on CPU for quality;
+only its thread count changed.
+
+## GPU prefill corruption and CPU prefill (2026-12-26)
+
+Follow-up listening after the CPU-thread change still reported stuttering even
+with zero inserted silence and ~1.8x realtime synthesis. Deterministic
+same-seed captures on the phone isolated the remaining cause: the batched
+prefill graph on the Xclipse GPU produces corrupted audio relative to CPU
+prefill (waveform correlation **0.617**, SNR **1.17 dB**, same duration),
+mirroring the earlier `dectx` GPU problem. Repeated CPU-prefill runs were
+bit-identical (correlation 1.0, max diff 0.0). The SEANet `deconly` GPU graph
+was clean versus CPU (correlation **0.999983**, SNR **44.7 dB**, max diff 0.0116).
+
+`prefill` is now also pinned to CPU with 4 XNNPACK threads by default:
+`lm:GPU lm_prefill:CPU4 dectx:CPU4 dec:GPU`. `force_gpu.txt` containing
+`prefill` remains a diagnostic opt-in. CPU prefill adds roughly 0.15–0.25 s to
+first audio (`prefill_ms` ~200–227 ms vs ~45–90 ms on GPU) but synthesis remains
+~1.5–1.9x realtime with zero inserted silence and correct audio; warm startup
+`tts_prepare_and_prime_ms` measured ~2.2 s. The unused prefill GPU program-cache
+file was removed.
+
 ## Next checks
 
 - Compare repeated similar utterances, logging detected end, first PCM, and independently measured audible onset; account for provider and thermal variation.

@@ -21,7 +21,7 @@ import 'phone_turn_engine_test.dart'
 
 void main() {
   test(
-    'parallel sleep action is delivered after streamed speech completes',
+    'validated sleep action is delivered after streamed speech completes',
     () async {
       final temp = await Directory.systemTemp.createTemp('kiwi-parallel-wss-');
       final cert = '${temp.path}/cert.pem', key = '${temp.path}/key.pem';
@@ -120,18 +120,18 @@ void main() {
         expect((await next())['type'], 'stream.ready');
         socket.add(Uint8List(1920));
         socket.add(Uint8List(1920));
-        for (
-          var i = 0;
-          i < 100 && (action.request == null || speech.request == null);
-          i++
-        ) {
+        for (var i = 0; i < 100 && action.request == null; i++) {
           await Future<void>.delayed(Duration.zero);
         }
         expect(action.request, isNotNull);
-        expect(speech.request, isNotNull);
+        expect(speech.request, isNull);
         action.responseCompleter.complete(
           Uint8List.fromList(utf8.encode(response('enter_rest', {}))),
         );
+        for (var i = 0; i < 100 && speech.request == null; i++) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(speech.request, isNotNull);
         speech.sendReply('Goodbye');
         expect(await next(), {'type': 'session.end', 'reason': 'speech'});
         socket.add(jsonEncode({'type': 'stream.stop'}));
