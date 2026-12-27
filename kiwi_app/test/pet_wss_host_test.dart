@@ -221,6 +221,15 @@ void main() {
           ),
           throwsA(anything),
         );
+        // The certificate only names IP:127.0.0.1, not localhost.
+        await expectLater(
+          WebSocket.connect(
+            'wss://localhost:${host.port}/v1/pet',
+            customClient: trusted,
+            headers: {'Authorization': 'Bearer $token'},
+          ),
+          throwsA(anything),
+        );
         expect(host.petConnected, isFalse);
       } finally {
         trusted.close(force: true);

@@ -16,7 +16,7 @@ This retains the existing certificate- and hostname-verified WSS connection and 
 
 ## What the current check does
 
-Before starting the test host, the app runs a local TLS handshake against the configured CA and hostname. It catches a wrong CA, hostname or key. This does not check DNS or prove that the physical pet accepts the certificate chain; ESP TLS behavior, including the earlier authority-key-identifier error, still needs a real-device test.
+Before starting the test host, the app runs a local TLS handshake against the configured CA and hostname. It catches a wrong CA, hostname or key before reading provider credentials. Automated coverage also verifies that an untrusted CA and a mismatched DNS identity are rejected, that TLS connections require the configured bearer token, that unauthenticated or wrong-token upgrades are refused, and that NSD rejects stale/non-private endpoint advertisements. `integration_test/phone_identity_test.dart` adds on-device untrusted-CA, IP-literal/hostname, wrong-token and unauthenticated checks. This does not check DNS or prove that the physical pet accepts the certificate chain; ESP TLS behavior, including the earlier authority-key-identifier error, and physical rogue-advertisement/DHCP-change tests still need real-device validation.
 
 The current host is foreground-only, and non-speech actions and conversation history are incomplete. Model files, TLS identity and endpoint configuration still require manual setup. The phone does not automatically route back to IBN-5100.
 
