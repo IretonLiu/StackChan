@@ -103,6 +103,7 @@ class PhoneTurnEngine
   LocalVad? _vad;
   int _generation = 0, _turnId = 0;
   bool _closed = false, _turning = false, _starting = false;
+  bool _prewarming = false;
   bool _inConversation = false, _endCaptureRequested = false;
   @override
   bool get endCaptureRequested => _endCaptureRequested;
@@ -110,6 +111,7 @@ class PhoneTurnEngine
   (String, String, bool)? _pendingSpeech;
   PetDecision? _deferredAfterSpeech;
   int _actionRequests = 0;
+  bool _speechPipelineActive = false;
   StreamController<String>? _speechClauses;
   StreamSubscription<String>? _speechTextSubscription;
 
@@ -129,12 +131,40 @@ class PhoneTurnEngine
   @override
   bool get canListen => !_closed && !hasInFlight;
 
+  Future<void> _prewarmProviders() async {
+    if (_closed || _prewarming) return;
+    _prewarming = true;
+    try {
+      final key = await _readApiKey();
+      if (_closed || key.isEmpty) return;
+      Future<void> warm(Future<void> Function() call) async {
+        try {
+          await call();
+        } on Object {
+          // Prewarm is optional; normal request handling reports failures.
+        }
+      }
+
+      await Future.wait([
+        warm(() => _llm.prewarm(key)),
+        if (_speechLlm != null) warm(() => _speechLlm.prewarm(key)),
+      ]);
+    } on Object {
+      // Key lookup failures are reported by the normal turn flow.
+    } finally {
+      _prewarming = false;
+    }
+  }
+
   @override
   Future<void> startTurn() async {
     if (!canListen || _vad != null) throw StateError('Engine is unavailable.');
     final generation = _generation;
     _endCaptureRequested = false;
     _starting = true;
+    // Overlap provider TLS/HTTP setup with wake capture; best effort, sends
+    // no transcript. Speech and action transports are prewarmed separately.
+    unawaited(_prewarmProviders());
     try {
       final vad = await _openVad();
       if (_closed || generation != _generation) {
@@ -291,20 +321,27 @@ class PhoneTurnEngine
         _applyAction(decision, speechActive: false);
         return null;
       }
-      // Resolve the action before handing speech to the session: after the
-      // handoff the turn boundary can no longer report an action failure.
       _actionRequests++;
-      final PetDecision action;
-      try {
-        action = await actionFuture;
-      } finally {
-        _actionRequests--;
-      }
-      if (_closed || generation != _generation) return null;
-      debugPrint(
-        'KIWI_TURN: action ${sw.elapsedMilliseconds}ms decision=${action.name}',
+      _speechPipelineActive = true;
+      final trackedAction = actionFuture.whenComplete(() {
+        if (_actionRequests > 0) _actionRequests--;
+      });
+      unawaited(
+        trackedAction.then<void>(
+          (decision) {
+            if (_closed || generation != _generation) return;
+            debugPrint(
+              'KIWI_TURN: action ${sw.elapsedMilliseconds}ms decision=${decision.name}',
+            );
+            _applyAction(decision, speechActive: _speechPipelineActive);
+          },
+          onError: (Object error, StackTrace _) {
+            if (!_closed && generation == _generation) {
+              debugPrint('KIWI_TURN: action failed ${error.runtimeType}');
+            }
+          },
+        ),
       );
-      _applyAction(action, speechActive: true);
       if (_tts.usesPocket) {
         final parts = <String>[];
         final speechDone = Completer<String>();
@@ -341,6 +378,7 @@ class PhoneTurnEngine
                 if (!speechDone.isCompleted) {
                   speechDone.completeError(error, stack);
                 }
+                _speechPipelineActive = false;
                 debugPrint('KIWI_TURN: speech failed ${error.runtimeType}');
                 _releaseDeferredAction();
               },
@@ -387,6 +425,7 @@ class PhoneTurnEngine
           // Provider or synthesis failure must reach the session boundary,
           // after releasing any action deferred for this speech.
           if (!_closed && generation == _generation) {
+            _speechPipelineActive = false;
             _releaseDeferredAction();
           }
           rethrow;
@@ -432,6 +471,7 @@ class PhoneTurnEngine
               if (!speechDone.isCompleted) {
                 speechDone.completeError(error, stack);
               }
+              _speechPipelineActive = false;
               debugPrint('KIWI_TURN: speech failed ${error.runtimeType}');
               _releaseDeferredAction();
             },
@@ -593,8 +633,10 @@ class PhoneTurnEngine
 
   @override
   void speechCompleted(bool completed) {
+    _cancelSpeechSource();
     final pending = _pendingSpeech;
     _pendingSpeech = null;
+    _speechPipelineActive = false;
     if (completed && pending != null) {
       if (pending.$3) {
         _history.clear();
@@ -631,12 +673,14 @@ class PhoneTurnEngine
     _history.clear();
     _pendingSpeech = null;
     _deferredAfterSpeech = null;
+    _speechPipelineActive = false;
   }
 
   @override
   Future<void> cancelTurn() async {
     _pendingSpeech = null;
     _deferredAfterSpeech = null;
+    _speechPipelineActive = false;
     _cancelSpeechSource();
     _generation++;
     _asr.cancel();

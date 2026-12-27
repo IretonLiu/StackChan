@@ -65,6 +65,72 @@ void main() {
       } on Object {
         unauthenticatedAccepted = false;
       }
+      // An untrusted CA must fail before sending any bearer token.
+      final untrusted = HttpClient(
+        context: SecurityContext(withTrustedRoots: false),
+      );
+      var untrustedAccepted = false;
+      try {
+        final probe = await WebSocket.connect(
+          url,
+          customClient: untrusted,
+          headers: {'Authorization': 'Bearer $token'},
+        ).timeout(const Duration(seconds: 5));
+        untrustedAccepted = true;
+        await probe.close();
+      } on Object {
+        untrustedAccepted = false;
+      } finally {
+        untrusted.close(force: true);
+      }
+      expect(untrustedAccepted, isFalse);
+      // Connecting by IP literal must fail the DNS certificate identity check.
+      final address = (await InternetAddress.lookup(host))
+          .where((entry) => entry.type == InternetAddressType.IPv4)
+          .first
+          .address;
+      final wrongName = HttpClient(
+        context: SecurityContext(withTrustedRoots: false)
+          ..setTrustedCertificates(certFile),
+      );
+      var wrongNameAccepted = false;
+      try {
+        final probe = await WebSocket.connect(
+          'wss://$address:$port/v1/pet',
+          customClient: wrongName,
+          headers: {'Authorization': 'Bearer $token'},
+        ).timeout(const Duration(seconds: 5));
+        wrongNameAccepted = true;
+        await probe.close();
+      } on Object {
+        wrongNameAccepted = false;
+      } finally {
+        wrongName.close(force: true);
+      }
+      expect(wrongNameAccepted, isFalse);
+      // A valid TLS connection with the wrong token must be refused.
+      final wrongToken = token.runes.first == 65
+          ? 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'
+          : 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+      final wrongTokenClient = HttpClient(
+        context: SecurityContext(withTrustedRoots: false)
+          ..setTrustedCertificates(certFile),
+      );
+      var wrongTokenAccepted = false;
+      try {
+        final probe = await WebSocket.connect(
+          url,
+          customClient: wrongTokenClient,
+          headers: {'Authorization': 'Bearer $wrongToken'},
+        ).timeout(const Duration(seconds: 5));
+        wrongTokenAccepted = true;
+        await probe.close();
+      } on Object {
+        wrongTokenAccepted = false;
+      } finally {
+        wrongTokenClient.close(force: true);
+      }
+      expect(wrongTokenAccepted, isFalse);
       socket = await WebSocket.connect(
         url,
         customClient: client,

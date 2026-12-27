@@ -63,7 +63,7 @@ void main() {
     );
     expect(
       pocketTtsModelHashes['pt_flowlm_prefill_fp16.tflite'],
-      'ad312b06690ead0f80fe3007f17cc3833cf1b77a7b033db30ae03f86052e5605',
+      'a88a0464d72fc91dfb8f2f10cf9403ab79109ce40710b9788e8179f85a68176e',
     );
     expect(
       pocketTtsModelHashes.values.every(

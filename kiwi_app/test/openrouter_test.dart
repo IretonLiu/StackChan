@@ -106,6 +106,27 @@ Uint8List speechReply(
   ),
 );
 
+class PrewarmSpeechTransport
+    implements SpeechStreamTransport, PrewarmableTransport {
+  final keys = <String>[];
+  final bool fail;
+  PrewarmSpeechTransport({this.fail = false});
+  @override
+  Future<void> prewarm(String apiKey) async {
+    keys.add(apiKey);
+    if (fail) throw StateError('offline');
+  }
+
+  @override
+  Stream<Uint8List> postStream(String apiKey, Uint8List body) =>
+      const Stream.empty();
+
+  @override
+  void cancel() {}
+  @override
+  void close() {}
+}
+
 void main() {
   test('rejects an unterminated SSE response before line splitting', () async {
     final transport = FakeSpeechStreamTransport(
@@ -597,4 +618,25 @@ void main() {
       }
     },
   );
+  test('speech provider prewarm is best effort and sends no request body', () async {
+    final warm = PrewarmSpeechTransport();
+    final client = OpenRouterSpeechClient(
+      preset: '@preset/test',
+      streamTransport: warm,
+    );
+    await client.prewarm('key-123');
+    expect(warm.keys, ['key-123']);
+    client.close();
+
+    final failing = PrewarmSpeechTransport(fail: true);
+    final failingClient = OpenRouterSpeechClient(
+      preset: '@preset/test',
+      streamTransport: failing,
+    );
+    await failingClient.prewarm('key-123');
+    expect(failing.keys, ['key-123']);
+    failingClient.close();
+  });
+
+
 }

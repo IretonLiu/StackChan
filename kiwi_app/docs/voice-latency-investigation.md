@@ -437,6 +437,31 @@ first audio (`prefill_ms` ~200–227 ms vs ~45–90 ms on GPU) but synthesis rem
 `tts_prepare_and_prime_ms` measured ~2.2 s. The unused prefill GPU program-cache
 file was removed.
 
+## Shorter CPU prefill and provider prewarm (2026-12-27)
+
+The SEQ=64 CPU prefill cost ~200–227 ms per turn. Exporting a validated
+SEQ=32 graph (same transformer weights, smaller fixed batch, hash
+`a88a0464d72fc91dfb8f2f10cf9403ab79109ce40710b9788e8179f85a68176e`) and chunking
+prompts longer than 32 tokens reduced on-phone `prefill_ms` to **59–63 ms**;
+a short phrase reached first audio at **657 ms** and a long phrase at **388 ms**,
+generating 4.8 s of audio in 2.45 s total. An integration case exercises
+chunked (>32-token) prefill.
+
+Because action and speech requests use separate provider connections, the
+first turn can pay two TLS/HTTP handshakes. `PhoneTurnEngine.startTurn()` now
+starts a best-effort prewarm while wake capture runs: each transport issues a
+bounded authenticated `GET https://openrouter.ai/api/v1/key` (no transcript or
+speech text), keeps the client pool warm for 60 s, and ignores prewarm failures.
+Unit tests verify both providers are prewarmed without blocking VAD startup.
+
+A regression in the uncommitted follow-up work had made speech await the
+action request; that was restored to the required parallel independent
+requests while retaining capability gating and failure propagation.
+
+Physical device validation after the prewarm/SEQ=32 install was interrupted
+when the phone disconnected from adb; the installed APK and end-to-end timing
+still need a final supervised check.
+
 ## Next checks
 
 - Compare repeated similar utterances, logging detected end, first PCM, and independently measured audible onset; account for provider and thermal variation.

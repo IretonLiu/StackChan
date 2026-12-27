@@ -86,7 +86,7 @@ class PocketTtsSynthesizer(directory: String) : Closeable {
         // plus four readbacks per frame cost more than the math itself.
         const val LM = "pt_flowlm_fused_fp16.tflite"
         const val PREFILL = "pt_flowlm_prefill_fp16.tflite"
-        const val PREFILL_MAX = 64
+        const val PREFILL_MAX = 32
         const val DEC_TX = "pt_mimi_dec_tx_fp16.tflite"
         const val DECONLY = "pt_mimi_deconly_fp16.tflite"
         const val EMBED = "pt_embed_f16.bin"
@@ -311,18 +311,23 @@ class PocketTtsSynthesizer(directory: String) : Closeable {
         return out
     }
 
-    /** Process all prompt tokens through the causal transformer in one batch
-     *  (same math as replaying them one at a time, but one GPU graph call). */
+    /** Process prompt tokens through the causal transformer in fixed batches
+     *  of up to PREFILL_MAX (same math as one-token replay, far fewer calls). */
     private fun prefillTokens(ids: IntArray) {
-        val count = ids.size
-        if (count == 0) return
-        if (count > PREFILL_MAX) {
-            for (id in ids) step(embRow(id), zeroNoise)
-            return
+        if (ids.isEmpty()) return
+        check(pos + ids.size <= PMAX) { "KV cache overflow at $pos" }
+        var start = 0
+        while (start < ids.size) {
+            val count = minOf(PREFILL_MAX, ids.size - start)
+            prefillChunk(ids, start, count)
+            start += count
         }
+    }
+
+    private fun prefillChunk(ids: IntArray, offset: Int, count: Int) {
         check(pos + count <= PMAX) { "KV cache overflow at $pos" }
         java.util.Arrays.fill(prefillX, 0f)
-        for (t in 0 until count) fillEmbRow(ids[t], prefillX, t * H)
+        for (t in 0 until count) fillEmbRow(ids[offset + t], prefillX, t * H)
         for (t in 0 until PREFILL_MAX) {
             val base = t * HD
             val p = pos + t

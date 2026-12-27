@@ -39,6 +39,25 @@ void main() {
     }
   });
 
+  test('rejects non-private or malformed Wi-Fi network identities', () async {
+    final lan = LanDiscovery();
+    final values = <Object?>[
+      {'address': '8.8.8.8', 'networkId': '42'},
+      {'address': '127.0.0.1', 'networkId': '42'},
+      {'address': '192.168.1.23', 'networkId': ''},
+      {'address': '192.168.1.23', 'networkId': 42},
+      {'address': '192.168.1.23', 'networkId': 'x' * 129},
+      null,
+    ];
+    for (final value in values) {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'wifiNetwork') return value;
+        return null;
+      });
+      expect(await lan.wifiNetwork(), isNull);
+    }
+  });
+
   test('advertisement passes endpoint only, never credentials', () async {
     final lan = LanDiscovery();
     expect(await lan.wifiAddress(), '192.168.1.23');

@@ -51,19 +51,35 @@ abstract interface class DecisionTransport {
   void close();
 }
 
-class OpenRouterHttpsTransport implements DecisionTransport {
+/// Optional transport capability: open an idle authenticated TLS connection
+/// while the user is still speaking, so the first turn does not pay handshake
+/// and connection setup latency. Prewarm is best effort and never sends text.
+abstract interface class PrewarmableTransport {
+  Future<void> prewarm(String apiKey);
+}
+
+class OpenRouterHttpsTransport
+    implements DecisionTransport, PrewarmableTransport {
   OpenRouterHttpsTransport({this.label = ''});
   final String label;
   HttpClient? _client;
   HttpClientRequest? _request;
   int _generation = 0;
+  DateTime? _lastActivity;
+  bool _prewarming = false;
+
+  bool get _connectionFresh =>
+      _client != null &&
+      _lastActivity != null &&
+      DateTime.now().difference(_lastActivity!) < const Duration(seconds: 30);
 
   @override
   Future<Uint8List> post(String apiKey, Uint8List body) async {
     final generation = _generation;
     final timer = Stopwatch()..start();
     final client = _client ??= HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10);
+      ..connectionTimeout = const Duration(seconds: 10)
+        ..idleTimeout = const Duration(seconds: 60);
     Future<Uint8List> send() async {
       final request = await client.postUrl(Uri.parse(_endpoint));
       if (generation != _generation) throw const DecisionCancelled();
@@ -111,6 +127,51 @@ class OpenRouterHttpsTransport implements DecisionTransport {
       );
     } finally {
       _request = null;
+      if (_client != null) _lastActivity = DateTime.now();
+    }
+  }
+
+  @override
+  Future<void> prewarm(String apiKey) async {
+    if (_prewarming || _request != null || _connectionFresh) return;
+    if (apiKey.isEmpty ||
+        apiKey.length > 512 ||
+        apiKey.contains(RegExp(r'[\x00-\x20\x7f]'))) {
+      return;
+    }
+    _prewarming = true;
+    final timer = Stopwatch()..start();
+    HttpClientRequest? request;
+    try {
+      final client = _client ??= HttpClient()
+        ..connectionTimeout = const Duration(seconds: 10)
+        ..idleTimeout = const Duration(seconds: 60);
+      request = await client
+          .getUrl(Uri.parse('https://openrouter.ai/api/v1/key'))
+          .timeout(const Duration(seconds: 5));
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $apiKey');
+      final response = await request.close().timeout(
+        const Duration(seconds: 5),
+      );
+      await response.drain<void>().timeout(const Duration(seconds: 5));
+      _lastActivity = DateTime.now();
+      debugPrint(
+        'KIWI_TIMING: provider${label.isEmpty ? '' : '_$label'}_prewarm_ms='
+        '${timer.elapsedMilliseconds} status=${response.statusCode}',
+      );
+    } on Object catch (error) {
+      request?.abort();
+      _client?.close(force: true);
+      _client = null;
+      _lastActivity = null;
+      debugPrint(
+        'KIWI_TIMING: provider${label.isEmpty ? '' : '_$label'}_prewarm_failed_ms='
+        '${timer.elapsedMilliseconds} error=${error.runtimeType}',
+      );
+    } finally {
+      _prewarming = false;
     }
   }
 
@@ -121,6 +182,7 @@ class OpenRouterHttpsTransport implements DecisionTransport {
     _request = null;
     _client?.close(force: true);
     _client = null;
+    _lastActivity = null;
   }
 
   @override
@@ -150,17 +212,28 @@ abstract interface class SpeechStreamTransport {
   void close();
 }
 
-class OpenRouterHttpsSpeechTransport implements SpeechStreamTransport {
+class OpenRouterHttpsSpeechTransport
+    implements SpeechStreamTransport, PrewarmableTransport {
+  OpenRouterHttpsSpeechTransport({this.label = 'speech'});
+  final String label;
   HttpClient? _client;
   HttpClientRequest? _request;
   int _generation = 0;
+  DateTime? _lastActivity;
+  bool _prewarming = false;
+
+  bool get _connectionFresh =>
+      _client != null &&
+      _lastActivity != null &&
+      DateTime.now().difference(_lastActivity!) < const Duration(seconds: 30);
 
   @override
   Stream<Uint8List> postStream(String apiKey, Uint8List body) async* {
     final generation = _generation;
     final timer = Stopwatch()..start();
     final client = _client ??= HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10);
+      ..connectionTimeout = const Duration(seconds: 10)
+        ..idleTimeout = const Duration(seconds: 60);
     final request = await client.postUrl(
       Uri.parse('https://openrouter.ai/api/v1/chat/completions'),
     );
@@ -210,6 +283,51 @@ class OpenRouterHttpsSpeechTransport implements SpeechStreamTransport {
       }
     } finally {
       if (identical(_request, request)) _request = null;
+      if (_client != null) _lastActivity = DateTime.now();
+    }
+  }
+
+  @override
+  Future<void> prewarm(String apiKey) async {
+    if (_prewarming || _request != null || _connectionFresh) return;
+    if (apiKey.isEmpty ||
+        apiKey.length > 512 ||
+        apiKey.contains(RegExp(r'[\x00-\x20\x7f]'))) {
+      return;
+    }
+    _prewarming = true;
+    final timer = Stopwatch()..start();
+    HttpClientRequest? request;
+    try {
+      final client = _client ??= HttpClient()
+        ..connectionTimeout = const Duration(seconds: 10)
+        ..idleTimeout = const Duration(seconds: 60);
+      request = await client
+          .getUrl(Uri.parse('https://openrouter.ai/api/v1/key'))
+          .timeout(const Duration(seconds: 5));
+      request.followRedirects = false;
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $apiKey');
+      final response = await request.close().timeout(
+        const Duration(seconds: 5),
+      );
+      await response.drain<void>().timeout(const Duration(seconds: 5));
+      _lastActivity = DateTime.now();
+      debugPrint(
+        'KIWI_TIMING: provider_${label}_prewarm_ms='
+        '${timer.elapsedMilliseconds} status=${response.statusCode}',
+      );
+    } on Object catch (error) {
+      request?.abort();
+      _client?.close(force: true);
+      _client = null;
+      _lastActivity = null;
+      debugPrint(
+        'KIWI_TIMING: provider_${label}_prewarm_failed_ms='
+        '${timer.elapsedMilliseconds} error=${error.runtimeType}',
+      );
+    } finally {
+      _prewarming = false;
     }
   }
 
@@ -220,6 +338,7 @@ class OpenRouterHttpsSpeechTransport implements SpeechStreamTransport {
     _request = null;
     _client?.close(force: true);
     _client = null;
+    _lastActivity = null;
   }
 
   @override
@@ -515,6 +634,19 @@ class OpenRouterDecisionClient {
     }
   }
 
+  /// Best-effort connection prewarm; no transcript or speech text is sent.
+  Future<void> prewarm(String apiKey) async {
+    if (_closed || _busy) return;
+    final transport = _transport;
+    if (transport is PrewarmableTransport) {
+      try {
+        await (transport as PrewarmableTransport).prewarm(apiKey);
+      } on Object {
+        // Prewarm is optional; normal request handling reports failures.
+      }
+    }
+  }
+
   void cancel() {
     _generation++;
     _transport.cancel();
@@ -535,7 +667,8 @@ class OpenRouterSpeechClient {
     DecisionTransport? transport,
     SpeechStreamTransport? streamTransport,
   }) : _transport = transport ?? OpenRouterHttpsTransport(label: 'speech'),
-       _streamTransport = streamTransport ?? OpenRouterHttpsSpeechTransport() {
+       _streamTransport =
+           streamTransport ?? OpenRouterHttpsSpeechTransport(label: 'speech') {
     if (!RegExp(
       r'^(?:@preset/[A-Za-z0-9_-]{1,128}|[A-Za-z0-9._-]{1,64}/[A-Za-z0-9._:-]{1,128})$',
     ).hasMatch(preset)) {
@@ -786,6 +919,19 @@ class OpenRouterSpeechClient {
       'max_tokens': 512,
       'provider': {'data_collection': 'deny', 'zdr': true},
     };
+  }
+
+  /// Best-effort connection prewarm for the streaming speech transport.
+  Future<void> prewarm(String apiKey) async {
+    if (_closed || _busy) return;
+    final streamTransport = _streamTransport;
+    if (streamTransport is PrewarmableTransport) {
+      try {
+        await (streamTransport as PrewarmableTransport).prewarm(apiKey);
+      } on Object {
+        // Prewarm is optional; normal request handling reports failures.
+      }
+    }
   }
 
   void cancel() {

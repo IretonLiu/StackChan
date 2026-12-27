@@ -166,6 +166,36 @@ void main() {
   );
 
   test(
+    'backend refuses an untrusted CA before reading credentials',
+    () async {
+      final store = _TrackingStore();
+      final backend = PhoneBackend(
+        vault: OpenRouterKeyVault(store),
+        settings: BackendSettings(
+          listenAddress: '127.0.0.1',
+          serverHostname: 'phone.kiwi.test',
+          trustedCaPath: otherCert,
+          port: 8443,
+          certificatePath: cert,
+          privateKeyPath: key,
+          petDeviceId: 'pet-test',
+          petToken: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+          asrDirectory: '/unused',
+          vadModelPath: '/unused',
+          vadSha256: '0' * 64,
+          ttsDirectory: '/unused',
+          openRouterPreset: '@preset/test',
+        ),
+      );
+      await backend.start();
+      expect(backend.running, isFalse);
+      expect(backend.error, contains('TLS identity'));
+      expect(store.reads, 0);
+      await backend.stop();
+    },
+  );
+
+  test(
     'failed TLS setup leaves previously saved configuration untouched',
     () async {
       final store = _TrackingStore();

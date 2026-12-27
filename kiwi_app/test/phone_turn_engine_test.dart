@@ -77,6 +77,46 @@ class ControlledTransport implements DecisionTransport {
   void close() {}
 }
 
+class PrewarmDecisionTransport
+    implements DecisionTransport, PrewarmableTransport {
+  final prewarmKeys = <String>[];
+  final gate = Completer<void>();
+  @override
+  Future<void> prewarm(String apiKey) {
+    prewarmKeys.add(apiKey);
+    return gate.future;
+  }
+
+  @override
+  Future<Uint8List> post(String key, Uint8List body) =>
+      throw StateError('unused');
+
+  @override
+  void cancel() {}
+  @override
+  void close() {}
+}
+
+class PrewarmSpeechStreamTransport
+    implements SpeechStreamTransport, PrewarmableTransport {
+  final prewarmKeys = <String>[];
+  final gate = Completer<void>();
+  @override
+  Future<void> prewarm(String apiKey) {
+    prewarmKeys.add(apiKey);
+    return gate.future;
+  }
+
+  @override
+  Stream<Uint8List> postStream(String apiKey, Uint8List body) =>
+      Stream.error(StateError('unused'));
+
+  @override
+  void cancel() {}
+  @override
+  void close() {}
+}
+
 class ControlledSpeechStreamTransport implements SpeechStreamTransport {
   final StreamController<Uint8List> controller = StreamController<Uint8List>();
   Map<String, dynamic>? request;
@@ -303,71 +343,76 @@ void main() {
     },
   );
 
-  test('speech handoff waits for a successful action', () async {
-    final action = ControlledTransport();
-    final speech = ControlledSpeechStreamTransport();
-    var handoffs = 0;
-    final reactions = <PetDecision>[];
-    SpeechPcmSource? staged;
-    final engine = PhoneTurnEngine(
-      openVad: () async => FakeVad(),
-      asr: LocalAsr(
-        modelDirectory: '/unused',
-        verifyModels: false,
-        runner: (_, _, _) async => "let's chat",
-      ),
-      tts: LocalTts(
-        modelDirectory: '/unused',
-        speakerId: 27,
-        verifyModels: false,
-        runner: (_, _, _, _) async => TtsWaveform(Float32List(480), 24000),
-        streamRunner: (_, _, _, _) =>
-            Stream.value(TtsWaveform(Float32List(480), 24000)),
-      ),
-      llm: OpenRouterDecisionClient(preset: '@preset/test', transport: action),
-      speechLlm: OpenRouterSpeechClient(
-        preset: '@preset/test',
-        streamTransport: speech,
-      ),
-      readApiKey: () async => 'key',
-    );
-    engine.setCapabilities({'speech_v1', 'speech_stream_v1'});
-    engine.setSpeechHandoff(() => handoffs++);
-    engine.setStreamingSpeechSink((source) {
-      staged = source;
-      return true;
-    });
-    engine.setReactionSink(reactions.add);
-    try {
-      await engine.startTurn();
-      await engine.addFrame(Uint8List(1920));
-      final frame = await engine.addFrame(Uint8List(1920));
-      final processing = frame.processing!();
-      await until(() => action.request != null);
-      expect(speech.request, isNull);
-      expect(handoffs, 0);
-      action.responseCompleter.complete(
-        Uint8List.fromList(
-          utf8.encode(response('react', {'emotion': 'happy'})),
+  test(
+    'speech starts and reaches TTS while tool action is still pending',
+    () async {
+      final action = ControlledTransport();
+      final speech = ControlledSpeechStreamTransport();
+      var handoffs = 0;
+      final reactions = <PetDecision>[];
+      SpeechPcmSource? staged;
+      final engine = PhoneTurnEngine(
+        openVad: () async => FakeVad(),
+        asr: LocalAsr(
+          modelDirectory: '/unused',
+          verifyModels: false,
+          runner: (_, _, _) async => "let's chat",
         ),
+        tts: LocalTts(
+          modelDirectory: '/unused',
+          speakerId: 27,
+          verifyModels: false,
+          runner: (_, _, _, _) async => TtsWaveform(Float32List(480), 24000),
+          streamRunner: (_, _, _, _) =>
+              Stream.value(TtsWaveform(Float32List(480), 24000)),
+        ),
+        llm: OpenRouterDecisionClient(
+          preset: '@preset/test',
+          transport: action,
+        ),
+        speechLlm: OpenRouterSpeechClient(
+          preset: '@preset/test',
+          streamTransport: speech,
+        ),
+        readApiKey: () async => 'key',
       );
-      await until(() => speech.request != null);
-      expect(speech.request!.containsKey('tools'), isFalse);
-      expect(speech.request!['stream'], isTrue);
-      speech.sendReply('Hello there!');
-      expect(await processing.timeout(const Duration(seconds: 2)), isNull);
-      expect(staged, isNotNull);
-      expect(handoffs, 1);
-      await until(() => reactions.isNotEmpty);
-      expect(reactions.single.name, 'react');
-      expect(reactions.single.emotion, 'happy');
-      final pcm = await staged!().toList();
-      expect(pcm, isNotEmpty);
-      engine.speechCompleted(true);
-    } finally {
-      await engine.close();
-    }
-  });
+      engine.setCapabilities({'speech_v1', 'speech_stream_v1'});
+      engine.setSpeechHandoff(() => handoffs++);
+      engine.setStreamingSpeechSink((source) {
+        staged = source;
+        return true;
+      });
+      engine.setReactionSink(reactions.add);
+      try {
+        await engine.startTurn();
+        await engine.addFrame(Uint8List(1920));
+        final frame = await engine.addFrame(Uint8List(1920));
+        final processing = frame.processing!();
+        await until(() => action.request != null && speech.request != null);
+        expect(speech.request!.containsKey('tools'), isFalse);
+        expect(speech.request!['stream'], isTrue);
+        speech.sendReply('Hello there!');
+        expect(await processing.timeout(const Duration(seconds: 2)), isNull);
+        expect(staged, isNotNull);
+        expect(handoffs, 1);
+        expect(engine.hasInFlight, isTrue);
+        expect(reactions, isEmpty);
+        action.responseCompleter.complete(
+          Uint8List.fromList(
+            utf8.encode(response('react', {'emotion': 'happy'})),
+          ),
+        );
+        await until(() => reactions.isNotEmpty);
+        expect(reactions.single.name, 'react');
+        expect(reactions.single.emotion, 'happy');
+        final pcm = await staged!().toList();
+        expect(pcm, isNotEmpty);
+        engine.speechCompleted(true);
+      } finally {
+        await engine.close();
+      }
+    },
+  );
 
   test(
     'first clause reaches TTS while the speech stream is still open',
@@ -417,13 +462,7 @@ void main() {
         await engine.addFrame(Uint8List(1920));
         final frame = await engine.addFrame(Uint8List(1920));
         final processing = frame.processing!();
-        await until(() => action.request != null);
-        action.responseCompleter.complete(
-          Uint8List.fromList(
-            utf8.encode(response('react', {'emotion': 'happy'})),
-          ),
-        );
-        await until(() => speech.request != null);
+        await until(() => action.request != null && speech.request != null);
         expect(await processing.timeout(const Duration(seconds: 2)), isNull);
         expect(staged, isNotNull);
         audio = staged!().listen((chunk) {
@@ -486,12 +525,11 @@ void main() {
       await engine.addFrame(Uint8List(1920));
       final frame = await engine.addFrame(Uint8List(1920));
       final processing = frame.processing!();
-      await until(() => action.request != null);
-      // The validated action is deferred until speech completes.
+      await until(() => action.request != null && speech.request != null);
+      // Tool result can arrive first, but it cannot stop speech or act yet.
       action.responseCompleter.complete(
         Uint8List.fromList(utf8.encode(response('enter_rest', {}))),
       );
-      await until(() => speech.request != null);
       speech.sendReply('Hello there!');
       expect(await processing.timeout(const Duration(seconds: 2)), isNull);
       expect(reactions, isEmpty);
@@ -541,22 +579,25 @@ void main() {
 
     try {
       final first = startAndFinishTurn();
-      await until(() => action.requests.length == 1);
+      await until(
+        () => action.requests.length == 1 && speech.requests.length == 1,
+      );
+      speech.sendReply(0, 'Hello there!');
       action.completers[0].complete(
         Uint8List.fromList(
           utf8.encode(response('react', {'emotion': 'happy'})),
         ),
       );
-      await until(() => speech.requests.length == 1);
-      speech.sendReply(0, 'Hello there!');
       expect(await first.timeout(const Duration(seconds: 2)), isNull);
       engine.speechCompleted(true);
+      await Future<void>.delayed(Duration.zero);
       final second = startAndFinishTurn();
-      await until(() => action.requests.length == 2);
+      await until(
+        () => action.requests.length == 2 && speech.requests.length == 2,
+      );
       action.completers[1].complete(
         Uint8List.fromList(utf8.encode(response('end_conversation', {}))),
       );
-      await until(() => speech.requests.length == 2);
       speech.sendReply(1, 'Goodbye!');
       expect(await second.timeout(const Duration(seconds: 2)), isNull);
       expect(reactions.where((d) => d.name == 'end_conversation'), isEmpty);
@@ -565,6 +606,45 @@ void main() {
       expect(reactions.last.name, 'end_conversation');
       expect(engine.endCaptureRequested, isTrue);
     } finally {
+      await engine.close();
+    }
+  });
+
+  test('startTurn prewarms both provider transports without blocking', () async {
+    final action = PrewarmDecisionTransport();
+    final speech = PrewarmSpeechStreamTransport();
+    final engine = PhoneTurnEngine(
+      openVad: () async => FakeVad(),
+      asr: LocalAsr(
+        modelDirectory: '/unused',
+        verifyModels: false,
+        runner: (_, _, _) async => "let's chat",
+      ),
+      tts: LocalTts(
+        modelDirectory: '/unused',
+        speakerId: 27,
+        verifyModels: false,
+        runner: (_, _, _, _) async => TtsWaveform(Float32List(480), 24000),
+      ),
+      llm: OpenRouterDecisionClient(preset: '@preset/test', transport: action),
+      speechLlm: OpenRouterSpeechClient(
+        preset: '@preset/test',
+        streamTransport: speech,
+      ),
+      readApiKey: () async => 'key',
+    );
+    try {
+      await engine.startTurn().timeout(const Duration(seconds: 1));
+      await until(
+        () =>
+            action.prewarmKeys.isNotEmpty && speech.prewarmKeys.isNotEmpty,
+      );
+      expect(action.prewarmKeys, ['key']);
+      expect(speech.prewarmKeys, ['key']);
+      await engine.cancelTurn();
+    } finally {
+      action.gate.complete();
+      speech.gate.complete();
       await engine.close();
     }
   });
@@ -609,7 +689,7 @@ void main() {
     },
   );
 
-  test('an action request failure reaches the turn boundary', () async {
+  test('an action request failure does not block speech generation', () async {
     final action = ControlledTransport();
     final speech = ControlledSpeechStreamTransport();
     SpeechPcmSource? staged;
@@ -645,12 +725,12 @@ void main() {
       await engine.addFrame(Uint8List(1920));
       final frame = await engine.addFrame(Uint8List(1920));
       final processing = frame.processing!();
-      await until(() => action.request != null);
-      final failure = expectLater(processing, throwsA(isA<StateError>()));
+      await until(() => action.request != null && speech.request != null);
       action.responseCompleter.completeError(StateError('action unavailable'));
-      await failure;
-      expect(speech.request, isNull);
-      expect(staged, isNull);
+      speech.sendReply('Still speaking!');
+      expect(await processing.timeout(const Duration(seconds: 2)), isNull);
+      expect(staged, isNotNull);
+      expect((await staged!().toList()).expand((c) => c), isNotEmpty);
     } finally {
       await engine.close();
     }
@@ -1071,13 +1151,7 @@ void main() {
         await engine.addFrame(Uint8List(1920));
         final frame = await engine.addFrame(Uint8List(1920));
         final processing = frame.processing!();
-        await until(() => action.request != null);
-        action.responseCompleter.complete(
-          Uint8List.fromList(
-            utf8.encode(response('react', {'emotion': 'happy'})),
-          ),
-        );
-        await until(() => speech.request != null);
+        await until(() => action.request != null && speech.request != null);
         expect(await processing.timeout(const Duration(seconds: 2)), isNull);
         expect(staged, isNotNull);
         final subscription = staged!().listen(
@@ -1098,6 +1172,11 @@ void main() {
         await chunks.close();
         await audioDone.future.timeout(const Duration(seconds: 2));
         expect(got.length, 4);
+        action.responseCompleter.complete(
+          Uint8List.fromList(
+            utf8.encode(response('react', {'emotion': 'happy'})),
+          ),
+        );
         engine.speechCompleted(true);
         await subscription.cancel();
       } finally {

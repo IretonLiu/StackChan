@@ -109,6 +109,30 @@ void main() {
         expect(longFirst, lessThan(5000));
         expect(longBytes, greaterThan(0));
         expect(tts.busy, isFalse);
+
+        // More than 32 prompt tokens exercises chunked batched prefill.
+        final chunkedClock = Stopwatch()..start();
+        var chunkedFirst = -1, chunkedChunks = 0, chunkedBytes = 0;
+        await for (final chunk in tts.synthesizePcmTextStream(
+          Future.value(
+            'When the morning light comes through the window, I like to make '
+            'a warm cup of tea, sit quietly for a little while, and think '
+            'about all the small things that make the day feel calm and gentle.',
+          ),
+        )) {
+          if (chunkedFirst < 0) chunkedFirst = chunkedClock.elapsedMilliseconds;
+          chunkedChunks++;
+          chunkedBytes += chunk.length;
+        }
+        debugPrint(
+          'POCKET_PHONE_CHUNKED first_ms=$chunkedFirst '
+          'total_ms=${chunkedClock.elapsedMilliseconds} '
+          'audio_ms=${chunkedBytes * 1000 ~/ 48000} chunks=$chunkedChunks',
+        );
+        expect(chunkedFirst, greaterThanOrEqualTo(0));
+        expect(chunkedFirst, lessThan(5000));
+        expect(chunkedBytes, greaterThan(0));
+        expect(tts.busy, isFalse);
       } finally {
         tts.close();
       }

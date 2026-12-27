@@ -40,48 +40,53 @@ natural voice rate and pitch are preserved. Pocket has its own defaults
 settings. Its CPU decoder output has peak ~0.66/rms ~0.12, so the old 320%
 Kokoro gain over-compressed it.
 
-**The Mimi decoder transformer (`pt_mimi_dec_tx`) must run on CPU.** The
-Xclipse GPU delegate corrupts its output on this phone just as reported on
-Mali: a deterministic same-seed comparison measured correlation 0.51 and
-~1.07 dB SNR versus CPU, with GPU FP32 showing the same corruption. The Kiwi
-engine logs `lm:GPU dectx:CPU dec:GPU` by default; `force_gpu.txt` containing
-`dectx` remains an experiment only. To keep CPU decoding fast enough for
-streaming, `pt_mimi_dec_tx_fp16.tflite` is now a 41-frame-input/8-new-frame
-streaming graph (32-frame left context with a runtime early-chunk mask, 14.7
-MB) verified against the full 64-frame reference (max diff ~1e-5 eager,
-correlation 1.0 including short tail chunks). The graph file has the same name
-as before so the manifest key is unchanged; the pinned digest was updated.
+**The Mimi decoder transformer (`pt_mimi_dec_tx`) and prompt-prefill
+transformer must run on CPU.** The Xclipse GPU delegate corrupts their output
+on this phone just as reported on Mali for decoder attention: a deterministic
+same-seed comparison measured correlation 0.51 and ~1.07 dB SNR for `dectx`
+versus CPU (GPU FP32 showed the same corruption), and correlation 0.617 /
+1.17 dB SNR for batched prefill versus CPU. Repeated CPU prefill runs were
+bit-identical (correlation 1.0, max diff 0.0); the SEANet `deconly` GPU graph
+was clean versus CPU (correlation 0.999983, 44.7 dB SNR). The Kiwi engine logs
+`lm:GPU lm_prefill:CPU4 dectx:CPU4 dec:GPU` by default; `force_gpu.txt`
+containing `prefill` or `dectx` remains diagnostic only. `pt_mimi_dec_tx_fp16.tflite`
+is a 41-frame-input/8-new-frame streaming graph (32-frame left context with a
+runtime early-chunk mask, 14.7 MB) verified against the full 64-frame reference
+(max diff ~1e-5 eager, correlation 1.0 including short tail chunks).
 
-A batched causal prompt-prefill graph (`pt_flowlm_prefill_fp16.tflite`, 132 MB,
-SEQ=64) now processes all sentence prompt tokens in one GPU invocation and
-installs the resulting K/V cache before audio generation; the fused one-step
-graph remains for per-frame audio generation. A 25-token prompt now reaches
-first audio in ~0.53 s native (0.54 s bridge), versus ~1.2 s with per-token
-replay; an 8-token cold prompt took 0.69/0.74 s native/bridge. A 25-token phrase
-generated 4.64 s of audio in 4.45 s total, and cancellation clears in ~43 ms.
-The prefill graph matched per-token replay in validation (cond max diff 1e-4,
-TFLite KV max diff 9.5e-6, correlation 1.0). Startup verification now uses a
-native Android SHA-256 bridge (`KiwiModelVerifyBridge.kt`) off the UI thread:
-Pocket's 329 MB manifest verification measured **274 ms** and Whisper's 153 MB
-verification **301 ms** (down from ~3.0 s and 2.19 s in Dart); when Whisper is
-primary, the unused Zipformer manifest is not verified. Pocket LiteRT graph
-loading is ~5.5 s cold, but LiteRT GPU program serialization caches the compiled
-programs: warm graph loading measured **1.67 s** (LM 448 ms, prefill 1.09 s,
-dec 73 ms, dectx CPU 14 ms), saving ~3.9 s per subsequent load; the cold
-cache-writing load is ~6.3 s. Cache files (~310 MB) live in
-`files/kiwi/pocket-tts/.gpu_cache`; all models are still SHA-256 verified
-before load. Parallel GPU graph loading was slower on this driver and was
-reverted.
+Prompt prefill uses `pt_flowlm_prefill_fp16.tflite` (127 MB, SEQ=32, pinned
+digest `a88a0464...`), processed in CPU4 batches of up to 32 tokens (chunked
+repeatedly for longer prompts), then installs the resulting K/V cache before
+audio generation; the fused one-step graph remains for per-frame audio
+generation. Host validation matched per-token replay (cond max diff 1.1e-4,
+TFLite KV max diff 1.1e-5, correlation 1.0). On the phone `prefill_ms` is
+typically **59–63 ms** for short prompts; a short phrase measured first audio
+**657 ms** and a 4.8 s phrase **388 ms**, finishing 4.8 s of audio in 2.45 s
+total (~2x realtime), with cancellation clearing in 42 ms. Longer prompts use
+multiple batches (covered by an integration case over 32 tokens).
 
-On-device integration test through the Kiwi bridge with the corrected CPU
-decoder before prefill: prepare/load 5.7 s including manifest verification,
-short phrase first audio 1.13 s, 1.36 s of audio in 2.14 s total; long 5.28 s
-phrase first audio 1.20 s, all 9 chunks in 6.00 s total with sender buffer
-staying ahead of playback; cancellation cleared busy in 43 ms. Native chunk
-intervals were typically 515–682 ms for 640 ms of audio, with the initial
-prefill/lead covering the occasional slow interval. This validates local
-streaming, cancellation and output bounds; physical pet listening is still
-required.
+Startup verification uses a native Android SHA-256 bridge
+(`KiwiModelVerifyBridge.kt`) off the UI thread: Pocket's 329 MB manifest
+verification measured **274 ms** and Whisper's 153 MB verification **301 ms**
+(down from ~3.0 s and 2.19 s in Dart); when Whisper is primary, the unused
+Zipformer manifest is not verified. LiteRT GPU program serialization caches the
+GPU graphs (`lm`, `dec`) in `files/kiwi/pocket-tts/.gpu_cache`; CPU graphs are
+loaded directly (prefill ~0.43 s, dectx ~0.11 s). Warm Pocket startup was ~2.1 s
+total; cold cache-writing load is slower (~6 s). All models are still SHA-256
+verified before load. Parallel GPU graph loading was slower on this driver and
+was reverted.
+
+On-device integration tests through the Kiwi bridge exercise short, long,
+chunked (>32-token) and cancelled phrases; output bounds and busy-state clearing
+pass. Physical pet listening, DMA drain/underrun, tail handling and cancellation
+remain to be validated on Kiwi hardware.
+
+The first provider request can overlap its TLS/HTTP setup with wake capture:
+when listening starts, `PhoneTurnEngine` best-effort prewarms the action and
+streaming speech clients with a small authenticated `GET /api/v1/key` (no
+transcript or speech text; bounded 5 s timeouts, 60 s idle pool lifetime) so
+the first turn does not always pay a fresh handshake. Prewarm failures are
+ignored and normal requests report their own errors.
 
 `KIWI_POCKET_TTS=false` is the explicit rollback to the Kokoro path described
 below. In that mode the historical clause-splitting and startup-buffer
@@ -127,8 +132,8 @@ synthesis, and audible continuity still requires testing.
 ## Startup buffer for synthesis gaps
 
 `KIWI_TTS_STARTUP_BUFFER_MS` defaults to 400 ms for the Kokoro rollback path
-(allowed range 0–1000; set 0 for the earlier behavior); the default Pocket path
-forces 0 ms. Once the first PCM arrives, the sender waits at
+(allowed range 0–1000; set 0 for the earlier behavior); the Pocket path uses
+`KIWI_POCKET_TTS_STARTUP_BUFFER_MS` (default 150 ms, range 0–1000). Once the first PCM arrives, the sender waits at
 most this long before starting a still-active producer; the clock runs during
 speaker handoff, and completed responses start as soon as ready. This gives
 later clauses a head start but can add up to 400 ms to initial playback. It
