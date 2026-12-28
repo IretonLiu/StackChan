@@ -234,7 +234,7 @@ void main() {
         verifyModels: false,
         runner: (_, _, _, _) async => TtsWaveform(Float32List(1), 24000),
         streamRunner: (_, _, _, _) => Stream.fromIterable(
-          List.generate(32, (_) => TtsWaveform(Float32List(24), 24000)),
+          List.generate(LocalTts.maxStreamChunks, (_) => TtsWaveform(Float32List(24), 24000)),
         ),
       );
       try {

@@ -38,7 +38,7 @@ class LocalTts {
     this.softLimit = false,
     this.speed = 1.0,
     this.pitchSemitones = 0.0,
-    this.streamDeadline = const Duration(seconds: 30),
+    this.streamDeadline = const Duration(seconds: 60),
     this.splitStreamingClauses = const bool.fromEnvironment(
       'KIWI_EXPERIMENTAL_TTS_CLAUSES',
       defaultValue: true,
@@ -73,7 +73,7 @@ class LocalTts {
         pitchSemitones < 0 ||
         pitchSemitones > 7 ||
         streamDeadline <= Duration.zero ||
-        streamDeadline > const Duration(seconds: 60) ||
+        streamDeadline > const Duration(seconds: 120) ||
         !{
           'model.onnx',
           'model.int8.onnx',
@@ -92,10 +92,10 @@ class LocalTts {
     }
   }
   static const sampleRate = 24000;
-  static const maxSamples = sampleRate * 12;
+  static const maxSamples = sampleRate * 60;
   // Native callbacks are sentence-sized; cap event count as well as samples
   // so a stalled subscriber cannot accumulate a huge number of tiny objects.
-  static const maxStreamChunks = 32;
+  static const maxStreamChunks = 128;
 
   /// Check native metadata before any callback is accepted or exposed.
   static bool supportsNativeFormat(

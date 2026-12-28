@@ -51,6 +51,22 @@ bool isChatTrigger(String transcript) {
       .hasMatch(normalized);
 }
 
+/// Whisper emits bracketed non-speech annotations such as "(coughing)" or
+/// "[BLANK_AUDIO]". An active conversation must not send these to the speech
+/// provider or trigger an extra spoken reply.
+bool isNonSpeechAnnotation(String transcript) {
+  final value = transcript.trim();
+  if (value.length < 3 || value.length > 64) return false;
+  final open = value.codeUnitAt(0), close = value.codeUnitAt(value.length - 1);
+  if (!((open == 40 && close == 41) || (open == 91 && close == 93))) {
+    return false;
+  }
+  final inner = value.substring(1, value.length - 1).trim();
+  return inner.isNotEmpty &&
+      inner.length <= 60 &&
+      !inner.contains(RegExp(r'[()\[\]]'));
+}
+
 class PhoneTurnEngine
     implements
         PetTurnEngine,
@@ -249,6 +265,10 @@ class PhoneTurnEngine
       if (_closed || generation != _generation) return null;
       if (transcript.trim().isEmpty) {
         debugPrint('KIWI_TURN: asr empty');
+        return null;
+      }
+      if (isNonSpeechAnnotation(transcript)) {
+        debugPrint('KIWI_TURN: ignored non-speech annotation');
         return null;
       }
       final asrMs = sw.elapsedMilliseconds;

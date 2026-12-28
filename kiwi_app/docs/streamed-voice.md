@@ -28,9 +28,11 @@ the complete bounded response and then calls
 its own autoregressive decoder after 8 latent frames (0.64 s), and emits
 streamed PCM while still generating the rest of the reply. There is no regex
 or word-count clause splitting, no minimum-clause-word heuristic, and the
-active Pocket path passes a zero startup buffer to the WSS sender. The 12 s
-sample cap, 32-event cap, 30 s deadline, bounded frame queue, and 1.5 s
-consecutive-silence guard still apply. Cancellation is forwarded to the native
+active Pocket path passes a zero startup buffer to the WSS sender. The 60 s
+sample cap, 128-event cap, 60 s deadline, bounded frame queue, and 1.5 s
+consecutive-silence guard still apply (the earlier 12 s / 32-event cap killed
+long replies mid-stream; it was raised for long-form speech while keeping
+bounded transport). Cancellation is forwarded to the native
 worker and observed at frame/chunk boundaries.
 
 Pocket bypasses the Kokoro-only speed and pitch resampling settings; its
@@ -41,15 +43,16 @@ settings. Its CPU decoder output has peak ~0.66/rms ~0.12, so the old 320%
 Kokoro gain over-compressed it.
 
 **The Mimi decoder transformer (`pt_mimi_dec_tx`) and prompt-prefill
-transformer must run on CPU.** The Xclipse GPU delegate corrupts their output
-on this phone just as reported on Mali for decoder attention: a deterministic
-same-seed comparison measured correlation 0.51 and ~1.07 dB SNR for `dectx`
-versus CPU (GPU FP32 showed the same corruption), and correlation 0.617 /
-1.17 dB SNR for batched prefill versus CPU. Repeated CPU prefill runs were
-bit-identical (correlation 1.0, max diff 0.0); the SEANet `deconly` GPU graph
-was clean versus CPU (correlation 0.999983, 44.7 dB SNR). The Kiwi engine logs
-`lm:GPU lm_prefill:CPU4 dectx:CPU4 dec:GPU` by default; `force_gpu.txt`
-containing `prefill` or `dectx` remains diagnostic only. `pt_mimi_dec_tx_fp16.tflite`
+transformer run on CPU4; SEANet `deconly` runs on GPU.** The Xclipse GPU
+delegate corrupts decoder attention and prefill output (correlation 0.51 /
+~1.07 dB SNR for `dectx`, 0.617 / 1.17 dB SNR for prefill versus CPU; GPU FP32
+showed the same corruption), while `deconly` GPU matches CPU closely
+(correlation 0.999983, 44.7 dB SNR). CPU prefill is bit-identical across runs.
+`lm` remains on GPU: CPU4 `lm` produced different waveforms (correlation 0.583
+versus GPU, though offline ASR still transcribed both) and sounded
+harsh/noisy on physical playback, so `force_cpu.txt`/`force_gpu.txt` entries
+for `lm`, `prefill` or `dectx` remain diagnostic only. The default placement is
+`lm:GPU lm_prefill:CPU4 dectx:CPU4 dec:GPU`. `pt_mimi_dec_tx_fp16.tflite`
 is a 41-frame-input/8-new-frame streaming graph (32-frame left context with a
 runtime early-chunk mask, 14.7 MB) verified against the full 64-frame reference
 (max diff ~1e-5 eager, correlation 1.0 including short tail chunks).
@@ -166,6 +169,11 @@ formants as well as pitch and still needs physical listening and stutter tests.
   Validated rest/end actions wait for the current spoken reply to finish when
   speech is active, then apply. Speech generation or TTS failure does not block
   a separately validated action.
+- Non-speech ASR annotations such as `(coughing)` or `[BLANK_AUDIO]` are
+  ignored before provider requests in an active conversation, so a background
+  noise does not trigger an extra spoken reply. This is a narrow transcript
+  filter, not a conversational length limit; actions and speech remain parallel
+  independent requests for real utterances.
 - Negotiate `speech_v1` and `speech_stream_v1`; streaming is the default path
   when both are advertised. A simulated pet test verifies the complete-PCM
   fallback when capability is absent, and the build define can force rollback.

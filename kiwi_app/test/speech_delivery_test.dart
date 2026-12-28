@@ -130,7 +130,7 @@ void main() {
       throwsArgumentError,
     );
     expect(
-      () => SpeechStreamDelivery(id: 'a', maxSamples: 288001),
+      () => SpeechStreamDelivery(id: 'a', maxSamples: 1440001),
       throwsArgumentError,
     );
     final stream = SpeechStreamDelivery(id: 'b', maxSamples: 500);

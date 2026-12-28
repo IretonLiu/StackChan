@@ -133,14 +133,14 @@ class SpeechStreamGapGuard {
 /// decision, negotiation, microphone handoff and device readiness must occur
 /// before any frame is recorded. Padding counts toward the wire sample total.
 class SpeechStreamDelivery {
-  SpeechStreamDelivery({required this.id, this.maxSamples = 24000 * 12}) {
+  SpeechStreamDelivery({required this.id, this.maxSamples = 24000 * 60}) {
     if (!RegExp(r'^[0-9a-f]{1,32}$').hasMatch(id) ||
         maxSamples < 1 ||
-        maxSamples > 24000 * 12) {
+        maxSamples > 24000 * 60) {
       throw ArgumentError('Invalid bounded streamed speech delivery.');
     }
   }
-  static const maxChunks = 32;
+  static const maxChunks = 128;
   final String id;
   final int maxSamples;
   int _samples = 0;
@@ -249,7 +249,7 @@ class SpeechDelivery {
       throw ArgumentError('Invalid bounded speech delivery.');
     }
   }
-  static const rate = 24000, chunkBytes = 960, maxBytes = rate * 12 * 2;
+  static const rate = 24000, chunkBytes = 960, maxBytes = rate * 60 * 2;
   final String id;
   Uint8List _pcm;
   int _offset = 0;

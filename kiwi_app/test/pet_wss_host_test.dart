@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kiwi_companion/pet_backend/pet_wss_host.dart';
+import 'package:kiwi_companion/pet_backend/speech_delivery.dart';
 import 'package:kiwi_companion/pet_backend/openrouter.dart';
 
 import 'phone_turn_engine_test.dart' show FakeTransport, response;
@@ -501,7 +502,7 @@ void main() {
         expect(await next(), {'type': 'stream.stopped'});
         final prepare = await next() as Map<String, dynamic>;
         expect(prepare['type'], 'speech.stream.prepare');
-        expect(prepare['max_samples'], 288000);
+        expect(prepare['max_samples'], 1440000);
         // Synthesis overlaps the handshake, but PCM remains withheld.
         expect(engine.sourceStarted.isCompleted, isTrue);
         socket.add(jsonEncode({'type': 'ping'}));
@@ -863,7 +864,7 @@ void main() {
       final prepare = await next() as Map<String, dynamic>;
       socket.add(jsonEncode({'type': 'speech.ready', 'id': prepare['id']}));
       await engine.sourceStarted.future.timeout(const Duration(seconds: 3));
-      for (var i = 0; i < 33; i++) {
+      for (var i = 0; i <= SpeechStreamDelivery.maxChunks; i++) {
         engine.source.add(Uint8List(2));
       }
       expect(await next(), {'type': 'speech.cancel', 'id': prepare['id']});

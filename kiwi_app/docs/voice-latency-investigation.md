@@ -462,6 +462,34 @@ Physical device validation after the prewarm/SEQ=32 install was interrupted
 when the phone disconnected from adb; the installed APK and end-to-end timing
 still need a final supervised check.
 
+## LM GPU corruption and CPU4 LM (2026-12-27)
+
+A physical session after the CPU4 prefill/dectx fix still sounded stuttery,
+but phone logs showed clean pacing (`inserted_silence_ms=0`, lead 219–400 ms,
+chunks ~310 ms for 640 ms audio) and zero clipped samples. Deterministic
+same-seed captures then isolated the last GPU attention graph: `lm` GPU versus
+CPU correlation **0.583**, SNR **0.93 dB**, while `dec` GPU versus CPU remained
+0.999983 / 44.7 dB. CPU `lm` measured roughly the same per-step cost and loaded
+in 328 ms versus 1,069 ms on GPU, but physical playback with CPU4 `lm` was
+reported as static/noisy even though offline ASR still transcribed both
+variants. `lm` is therefore back on GPU: `lm:GPU lm_prefill:CPU4 dectx:CPU4
+dec:GPU`. `force_cpu.txt`/`force_gpu.txt` overrides remain diagnostic only.
+A long prompt then exposed a separate bug: the 12 s / 32-event stream limit
+rejected the 61-word reply (`FormatException`), cancelled speech and closed the
+session, which the app then reconnected. The phone and firmware technical
+bounds are raised to 60 s / 128 events (with a 120 s firmware stream timeout)
+while remaining bounded.
+
+## Non-speech annotation handling (2026-12-28)
+
+A long physical story completed normally at 20.8 s with zero inserted silence
+and 34 streamed chunks. Afterwards a cough was transcribed by Whisper as
+`(coughing)`; because the conversation was active, the independent speech
+call produced an extra short reply even though the action was `ignore_turn`.
+`PhoneTurnEngine` now ignores whisper-style bracketed non-speech annotations
+before either provider request, while keeping speech/action parallel and
+independent for real utterances.
+
 ## Next checks
 
 - Compare repeated similar utterances, logging detected end, first PCM, and independently measured audible onset; account for provider and thermal variation.

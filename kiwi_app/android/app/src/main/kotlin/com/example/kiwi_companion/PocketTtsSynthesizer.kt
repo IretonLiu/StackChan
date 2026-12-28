@@ -168,6 +168,8 @@ class PocketTtsSynthesizer(directory: String) : Closeable {
     // on Mali. Keep it on CPU by default; diagnostics can still opt into GPU
     // with force_gpu.txt containing "dectx".
     private val forceGpu = overrideSet("force_gpu.txt")
+    // LM stays on GPU by default; CPU4 LM passes offline ASR checks but
+    // sounded harsh/noisy on the physical pet, so keep it diagnostic-only.
     private val lmP = load(LM, "lm")
     // The Xclipse GPU delegate also corrupts the prefill transformer output
     // (same class of problem as dectx); keep it on CPU by default.
