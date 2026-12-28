@@ -480,16 +480,6 @@ session, which the app then reconnected. The phone and firmware technical
 bounds are raised to 60 s / 128 events (with a 120 s firmware stream timeout)
 while remaining bounded.
 
-## Non-speech annotation handling (2026-12-28)
-
-A long physical story completed normally at 20.8 s with zero inserted silence
-and 34 streamed chunks. Afterwards a cough was transcribed by Whisper as
-`(coughing)`; because the conversation was active, the independent speech
-call produced an extra short reply even though the action was `ignore_turn`.
-`PhoneTurnEngine` now ignores whisper-style bracketed non-speech annotations
-before either provider request, while keeping speech/action parallel and
-independent for real utterances.
-
 ## Next checks
 
 - Compare repeated similar utterances, logging detected end, first PCM, and independently measured audible onset; account for provider and thermal variation.

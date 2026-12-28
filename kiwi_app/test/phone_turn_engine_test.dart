@@ -610,60 +610,6 @@ void main() {
     }
   });
 
-  test('active conversation ignores non-speech annotations without calls', () async {
-    final action = FakeTransport(
-      response('react', {'emotion': 'happy'}),
-    );
-    final speech = ControlledSpeechStreamTransport();
-    var asrCalls = 0;
-    final engine = PhoneTurnEngine(
-      openVad: () async => FakeVad(),
-      asr: LocalAsr(
-        modelDirectory: '/unused',
-        verifyModels: false,
-        runner: (_, _, _) async => ++asrCalls == 1 ? "let's chat" : '(coughing)',
-      ),
-      tts: LocalTts(
-        modelDirectory: '/unused',
-        speakerId: 27,
-        verifyModels: false,
-        runner: (_, _, _, _) async => TtsWaveform(Float32List(480), 24000),
-        streamRunner: (_, _, _, _) =>
-            Stream.value(TtsWaveform(Float32List(480), 24000)),
-      ),
-      llm: OpenRouterDecisionClient(preset: '@preset/test', transport: action),
-      speechLlm: OpenRouterSpeechClient(
-        preset: '@preset/test',
-        streamTransport: speech,
-      ),
-      readApiKey: () async => 'key',
-    );
-    engine.setCapabilities({'speech_v1', 'speech_stream_v1'});
-    engine.setStreamingSpeechSink((_) => true);
-    try {
-      await engine.startTurn();
-      await engine.addFrame(Uint8List(1920));
-      final first = await engine.addFrame(Uint8List(1920));
-      final firstProcessing = first.processing!();
-      await until(() => speech.request != null);
-      speech.sendReply('Hello there!');
-      expect(await firstProcessing.timeout(const Duration(seconds: 2)), isNull);
-      engine.speechCompleted(true);
-      expect(action.calls, 1);
-      expect(speech.request, isNotNull);
-      final secondRequest = speech.request;
-      await engine.startTurn();
-      await engine.addFrame(Uint8List(1920));
-      final second = await engine.addFrame(Uint8List(1920));
-      expect(await second.processing!().timeout(const Duration(seconds: 2)), isNull);
-      expect(action.calls, 1);
-      expect(identical(speech.request, secondRequest), isTrue);
-      expect(asrCalls, 2);
-    } finally {
-      await engine.close();
-    }
-  });
-
   test('startTurn prewarms both provider transports without blocking', () async {
     final action = PrewarmDecisionTransport();
     final speech = PrewarmSpeechStreamTransport();

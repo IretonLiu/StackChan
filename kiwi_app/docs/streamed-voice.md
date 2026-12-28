@@ -169,11 +169,6 @@ formants as well as pitch and still needs physical listening and stutter tests.
   Validated rest/end actions wait for the current spoken reply to finish when
   speech is active, then apply. Speech generation or TTS failure does not block
   a separately validated action.
-- Non-speech ASR annotations such as `(coughing)` or `[BLANK_AUDIO]` are
-  ignored before provider requests in an active conversation, so a background
-  noise does not trigger an extra spoken reply. This is a narrow transcript
-  filter, not a conversational length limit; actions and speech remain parallel
-  independent requests for real utterances.
 - Negotiate `speech_v1` and `speech_stream_v1`; streaming is the default path
   when both are advertised. A simulated pet test verifies the complete-PCM
   fallback when capability is absent, and the build define can force rollback.
