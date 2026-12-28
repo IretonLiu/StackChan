@@ -7,7 +7,7 @@ namespace pet::audio {
 // Experimental speech_stream_v1 limits. These checks are not sufficient for
 // playback on their own: readiness, audio ownership, timeouts and cleanup must
 // still be enforced by the wire session before the capability is advertised.
-constexpr uint32_t kSpeechStreamMaxSamples = 24000 * 12;
+constexpr uint32_t kSpeechStreamMaxSamples = 24000 * 60;
 constexpr size_t kSpeechStreamChunkSamples = 480;
 
 constexpr bool validSpeechStreamLimit(uint32_t maximum)

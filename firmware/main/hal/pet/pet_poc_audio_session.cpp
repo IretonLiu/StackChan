@@ -33,7 +33,7 @@ constexpr size_t kMaxResampled = 512;
 constexpr size_t kPcmSamples = 960;    // 60 ms at 16 kHz
 constexpr int kNetworkTimeoutMs = 3000;
 constexpr uint32_t kServerWatchdogMs = 15000;
-constexpr uint32_t kSpeechMaxSamples = 24000 * 12;
+constexpr uint32_t kSpeechMaxSamples = 24000 * 60;
 using pet::audio::kSpeechChunkSamples;
 using pet::audio::kSpeechPrefillSamples;
 std::atomic_bool s_microphone_active{false};
@@ -574,7 +574,7 @@ bool runPocPresence(esp_transport_handle_t ws, const std::atomic_bool& stop_requ
             ESP_LOGE(kTag, "controller state send failed"); success = false; break;
         }
 #if CONFIG_PET_POC_SPEECH_STREAM
-        if (speech.streamed && static_cast<uint32_t>(millis() - speech.requested_ms) >= 30000) {
+        if (speech.streamed && static_cast<uint32_t>(millis() - speech.requested_ms) >= 120000) {
             ESP_LOGE(kTag, "streamed speech timed out");
             success = false;
             break;
